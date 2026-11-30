@@ -72,11 +72,137 @@ def hero():
 <rect x="72" y="96" width="4" height="132" rx="2" fill="url(#accent)"/>
 <g class="rise">
   <text x="100" y="162" font-size="76" font-weight="700" fill="{FG}" letter-spacing="-1">Mithil Batra</text>
-  <text x="102" y="204" font-size="24" fill="{COMMENT}">Computer Science undergrad · NIT Delhi</text>
+  <text x="102" y="204" font-size="24" fill="{COMMENT}">Software Engineer · CSE @ NIT Delhi</text>
 </g>
 <text x="102" y="244" class="mono rise" font-size="17" letter-spacing="3" style="animation-delay:.25s"><tspan fill="{BLUE}">BACKEND</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{PURPLE}">FULL-STACK</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{GREEN}">MACHINE LEARNING</tspan></text>'''
     defs = CARD + BLUR + grad('accent', [(0, BLUE), (1, PURPLE)], 0, 1) + grad('accentX', [(0, BLUE), (1, PURPLE)])
-    write('hero.svg', W, H, 'Mithil Batra — Computer Science undergrad · NIT Delhi', defs, CARD_CSS, card(W, H, (980, 160), body))
+    write('hero.svg', W, H, 'Mithil Batra — Software Engineer · CSE @ NIT Delhi', defs, CARD_CSS, card(W, H, (980, 160), body))
+
+
+def mono_line(segs, x0, y, cw):
+    """Places each coloured segment on a fixed character grid so columns line up in any monospace font."""
+    out, col = [], 0
+    for seg in segs:
+        text, color, bold = (seg + (False,))[:3]
+        lead, core = len(text) - len(text.lstrip(' ')), text.strip(' ')
+        if core:
+            weight = ' font-weight="700"' if bold else ''
+            out.append(f'<text class="mono" x="{x0 + (col + lead) * cw:.1f}" y="{y}" fill="{color}"{weight} textLength="{len(core) * cw:.1f}">{escape(core)}</text>')
+        col += len(text)
+    return ''.join(out), col
+
+
+def json_line(key, vals, last=False):
+    segs = [('  "' + key + '"', BLUE), (':' + ' ' * (9 - len(key)), FG), ('[', FG)]
+    for i, v in enumerate(vals):
+        segs.append((f'"{v}"', GREEN))
+        if i < len(vals) - 1:
+            segs.append((', ', FG))
+    segs.append((']' + ('' if last else ','), FG))
+    return segs
+
+
+def terminal():
+    W, FS, CW, LH, X0, TOP = 860, 14, 8.4, 22, 26, 70
+    prompt = [('mithil', GREEN, True), ('@', FG), ('nit-delhi', CYAN, True), (' ~ ', BLUE), ('$ ', PURPLE)]
+    script = [
+        ('whoami', [[('Mithil Batra', FG, True), (' · CS undergrad @ NIT Delhi · CGPA 8.93', COMMENT)]]),
+        ('cat role.txt', [[('Software Engineering Intern', FG), (' @ ', COMMENT), ('HSBC', RED, True), (' · Summer 2026', COMMENT)]]),
+        ('ls ~/work', [[('backend/', BLUE, True), ('  full-stack/', BLUE, True), ('  machine-learning/', BLUE, True), ('  open-source/', BLUE, True), ('  dsa/', BLUE, True)]]),
+        ('cat stack.json', [[('{', FG)],
+                            json_line('backend', ['Java', 'Spring Boot', 'Node.js', 'REST', 'Microservices']),
+                            json_line('frontend', ['Next.js', 'React', 'Tailwind CSS']),
+                            json_line('ml', ['Python', 'scikit-learn', 'Pandas', 'OpenCV']),
+                            json_line('cloud', ['GCP', 'AWS', 'Azure', 'Docker'], last=True),
+                            [('}', FG)]]),
+        ('cat oss.txt', [[('Merged: Mockito unit tests for ', FG), ('uber-doma-architecture', CYAN, True), (' (#995)', COMMENT)]]),
+        ('echo $MOTTO', [[('"Build it end to end."', YELLOW, True)]]),
+    ]
+    rows, typing, row, t = [], [], 0, 0.5  # rows: (time shown, markup); everything loops every T seconds
+    for cmd, outs in script:
+        y = TOP + row * LH
+        p, pc = mono_line(prompt, X0, y, CW)
+        c, _ = mono_line([(cmd, FG)], X0 + pc * CW, y, CW)
+        n, start, i = len(cmd), t + 0.45, len(rows)
+        dur, cx, shift = max(0.3, n * 0.055), X0 + pc * CW, f'transform:translateX({n * CW:.1f}px)'
+        rows.append((t, f'{p}{c}'
+                        f'<rect x="{cx:.1f}" y="{y - FS}" width="{n * CW + 4:.1f}" height="{LH}" fill="{BG}" style="{shift};animation-name:k{i}"/>'
+                        f'<rect x="{cx:.1f}" y="{y - FS + 1}" width="{CW:.1f}" height="{FS + 3}" fill="{FG}" style="{shift};opacity:0;animation-name:k{i},v{i}"/>'))
+        typing.append((i, n, t, start, dur))
+        row, t = row + 1, start + dur + 0.3
+        for segs in outs:
+            rows.append((t, mono_line(segs, X0, TOP + row * LH, CW)[0]))
+            row, t = row + 1, t + 0.07
+        t += 0.35
+    y = TOP + row * LH
+    p, pc = mono_line(prompt, X0, y, CW)
+    rows.append((t, f'{p}<rect class="blink" x="{X0 + pc * CW:.1f}" y="{y - FS + 1}" width="{CW:.1f}" height="{FS + 3}" fill="{FG}"/>'))
+    T = t + 6
+    at = lambda sec: f'{100 * sec / T:.2f}%'
+    keys = [f'@keyframes s{i} {{ 0%, {at(t0)} {{ opacity: 0; }} {at(t0 + 0.01)}, 98% {{ opacity: 1; }} 100% {{ opacity: 0; }} }}' for i, (t0, _) in enumerate(rows)]
+    for i, n, t0, start, dur in typing:
+        keys.append(f'@keyframes k{i} {{ 0%, {at(start)} {{ transform: translateX(0); animation-timing-function: steps({n}, end); }} {at(start + dur)}, 100% {{ transform: translateX({n * CW:.1f}px); }} }}')
+        keys.append(f'@keyframes v{i} {{ 0%, {at(t0)} {{ opacity: 0; }} {at(t0 + 0.01)}, {at(start + dur + 0.25)} {{ opacity: 1; }} {at(start + dur + 0.26)}, 100% {{ opacity: 0; }} }}')
+    rows = [f'<g style="animation-name:s{i}">{markup}</g>' for i, (_, markup) in enumerate(rows)]
+    H = TOP + row * LH + 24
+    css = f'''
+.mono {{ font-size: {FS}px; }}
+.ttl {{ font-size: 12px; fill: {COMMENT}; }}
+g, rect {{ animation-duration: {T:.2f}s; animation-iteration-count: infinite; animation-timing-function: linear; }}
+{chr(10).join(keys)}
+.blink {{ animation: blink 1s steps(1) infinite; }}
+@keyframes blink {{ 50% {{ opacity: 0; }} }}
+'''
+    body = f'''<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" fill="{BG}"/>
+<rect x="1" y="1" width="{W - 2}" height="38" rx="12" fill="{BG2}"/><rect x="1" y="26" width="{W - 2}" height="13" fill="{BG2}"/>
+<circle cx="24" cy="20" r="6.5" fill="{RED}"/><circle cx="46" cy="20" r="6.5" fill="{YELLOW}"/><circle cx="68" cy="20" r="6.5" fill="{GREEN}"/>
+<text x="{W / 2}" y="24" text-anchor="middle" class="mono ttl">mithil@nit-delhi: ~ — zsh</text>
+{''.join(rows)}
+<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" fill="none" stroke="{BORDER}" stroke-width="2"/>'''
+    write('terminal.svg', W, H, 'Terminal: Mithil Batra, CS undergrad at NIT Delhi (CGPA 8.93), Software Engineering Intern at HSBC, works on backend, full-stack, machine learning and open source', '', css, body)
+
+
+def stats():
+    W, H, GAP, TH, HC, BASE = 860, 160, 16, 140, 56, 88
+    TW = (W - 3 * GAP) / 4
+    tiles = [('1000', '+', 'DSA PROBLEMS SOLVED', YELLOW), ('99.467', '', 'JEE MAIN PERCENTILE', BLUE),
+             ('8.93', '', 'CGPA · NIT DELHI', GREEN), ('5376', '', 'JEE ADVANCED AIR', PURPLE)]
+    defs, body = [], []
+    for i, (value, suffix, label, color) in enumerate(tiles):
+        x = i * (TW + GAP)
+        chars = value + suffix
+        widths = [13 if ch == '.' else 28 for ch in chars]
+        cx = x + TW / 2 - sum(widths) / 2
+        body.append(f'<rect x="{x + 1:.1f}" y="11" width="{TW - 2:.1f}" height="{TH}" rx="14" fill="{BG}" stroke="{BORDER}" stroke-width="1.5"/>'
+                    f'<rect x="{x + 24:.1f}" y="11" width="28" height="3" rx="1.5" fill="{color}"/>')
+        col_delay = 0.3 + i * 0.25
+        for j, (ch, cw) in enumerate(zip(chars, widths)):
+            mid, cx = cx + cw / 2, cx + cw
+            if ch.isdigit():
+                d = int(ch)
+                defs.append(f'<clipPath id="c{i}{j}"><rect x="{mid - cw / 2:.1f}" y="{BASE - 44}" width="{cw}" height="{HC}"/></clipPath>')
+                strip = ''.join(f'<text x="{mid:.1f}" y="{BASE + k * HC}" text-anchor="middle">{k % 10}</text>' for k in range(20))
+                body.append(f'<g clip-path="url(#c{i}{j})"><g class="roll" style="transform:translateY(-{(10 + d) * HC}px);animation-delay:{col_delay + j * 0.2:.2f}s">{strip}</g></g>')
+            else:
+                fill = f' fill="{color}"' if ch == '+' else ''
+                body.append(f'<text x="{mid:.1f}" y="{BASE}" text-anchor="middle"{fill}>{ch}</text>')
+        body.append(f'<text x="{x + TW / 2:.1f}" y="124" text-anchor="middle" class="lbl">{escape(label)}</text>')
+    css = f'''
+text {{ font-size: 44px; font-weight: 700; fill: {FG}; font-variant-numeric: tabular-nums; }}
+.lbl {{ font-size: 13px; font-weight: 700; letter-spacing: 1.4px; fill: {COMMENT}; }}
+.roll {{ animation: roll 2.4s cubic-bezier(.15,.75,.25,1) both; }}
+@keyframes roll {{ from {{ transform: translateY(0); }} }}
+'''
+    write('stats.svg', W, H, '1000+ DSA problems solved · 99.467 JEE Main percentile · 8.93 CGPA at NIT Delhi · JEE Advanced AIR 5376', ''.join(defs), css, ''.join(body))
+
+
+def footer():
+    W, H = 1200, 170
+    body = f'''
+<text x="600" y="68" text-anchor="middle" font-size="34" font-weight="600" fill="{FG}">Thanks for visiting</text>
+<text x="600" y="106" text-anchor="middle" font-size="22" fill="{COMMENT}">Open to conversations about backend systems, machine learning and building products end to end.</text>
+<text x="600" y="142" text-anchor="middle" class="mono" font-size="18" fill="{BLUE}">mithil.batra05@gmail.com · linkedin.com/in/mithilbatra211205</text>'''
+    write('footer.svg', W, H, 'Thanks for visiting. Open to conversations about backend systems, machine learning and building products end to end. mithil.batra05@gmail.com', CARD + BLUR, CARD_CSS, card(W, H, (200, 20), body))
 
 
 PROJECTS = [
@@ -234,6 +360,6 @@ if __name__ == '__main__':
         OUT.mkdir(parents=True, exist_ok=True)
         github_stats(fetch_stats(os.environ.get('GITHUB_REPOSITORY_OWNER', 'Mithilbatra'), os.environ['GITHUB_TOKEN']))
     else:
-        for build in (hero, projects):
+        for build in (hero, terminal, stats, projects, footer):
             build()
     print('wrote', ', '.join(sorted(p.name for p in OUT.glob('*.svg'))))
