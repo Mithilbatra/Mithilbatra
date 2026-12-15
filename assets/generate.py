@@ -115,7 +115,8 @@ def terminal():
                             json_line('ml', ['Python', 'scikit-learn', 'Pandas', 'OpenCV']),
                             json_line('cloud', ['GCP', 'AWS', 'Azure', 'Docker'], last=True),
                             [('}', FG)]]),
-        ('cat oss.txt', [[('Merged: Mockito unit tests for ', FG), ('uber-doma-architecture', CYAN, True), (' (#995)', COMMENT)]]),
+        ('cat oss.txt', [[('Merged into ', FG), ('Apache Fineract', CYAN, True), (' · ', COMMENT), ('Apache Polaris', CYAN, True),
+                          (' · ', COMMENT), ('Floci', CYAN, True), (' · ', COMMENT), ('RabbitMQ', CYAN, True)]]),
         ('echo $MOTTO', [[('"Build it end to end."', YELLOW, True)]]),
     ]
     rows, typing, row, t = [], [], 0, 0.5  # rows: (time shown, markup); everything loops every T seconds
@@ -201,23 +202,28 @@ def footer():
     body = f'''
 <text x="600" y="68" text-anchor="middle" font-size="34" font-weight="600" fill="{FG}">Thanks for visiting</text>
 <text x="600" y="106" text-anchor="middle" font-size="22" fill="{COMMENT}">Open to conversations about backend systems, machine learning and building products end to end.</text>
-<text x="600" y="142" text-anchor="middle" class="mono" font-size="18" fill="{BLUE}">mithil.batra05@gmail.com · linkedin.com/in/mithilbatra211205</text>'''
+<text x="600" y="142" text-anchor="middle" class="mono" font-size="18" fill="{BLUE}">mithil.batra05@gmail.com · linkedin.com/in/mithilbatra</text>'''
     write('footer.svg', W, H, 'Thanks for visiting. Open to conversations about backend systems, machine learning and building products end to end. mithil.batra05@gmail.com', CARD + BLUR, CARD_CSS, card(W, H, (200, 20), body))
 
 
+# Each card needs a 1300×812 screenshot in assets/shots. url is what the browser frame shows: the live site, or localhost for self-hosted apps.
 PROJECTS = [
-    dict(file='pitwall', accent=RED, kicker='01 · MACHINE LEARNING', name='Pit Wall', url='mithil-f1-pitwall.duckdns.org', shot='pitwall.jpg',
+    dict(file='hivemind', accent=YELLOW, kicker='01 · AI AGENTS', name='Hivemind', url='localhost:47213', shot='hivemind.jpg',
+         desc=['Self-hosted orchestrator for coding agents:', 'plain-language tasks in, reviewed commits out.'],
+         points=['Plans each task as a DAG of subtasks', 'Runs agents in isolated git worktrees', 'Tests, retries and a human approval gate'],
+         stack=['Python', 'FastAPI', 'PostgreSQL', 'Redis', 'Next.js']),
+    dict(file='algoforge', accent=PURPLE, kicker='02 · BACKEND · CODE JUDGE', name='AlgoForge', url='localhost:3000', shot='algoforge.jpg',
+         desc=['Competitive programming platform with a real', 'sandboxed judge, timed OAs and an AI coach.'],
+         points=['Code judged in disposable Docker sandboxes', 'Timed OA arena with deterministic scoring', 'AI hint coach that never writes the code'],
+         stack=['Java', 'Spring Boot', 'Next.js', 'PostgreSQL', 'Docker']),
+    dict(file='pitwall', accent=RED, kicker='03 · MACHINE LEARNING', name='Pit Wall', url='mithil-f1-pitwall.duckdns.org', shot='pitwall.jpg',
          desc=['F1 podium prediction and analytics dashboard', 'built on live FastF1 timing and telemetry data.'],
          points=['Walk-forward backtests across 3 seasons', 'Random Forest vs gradient boosting', 'Live FastF1 ingestion, daily retraining'],
          stack=['Python', 'Flask', 'scikit-learn', 'FastF1', 'Docker']),
-    dict(file='resolvr', accent=YELLOW, kicker='02 · MOBILE · INCIDENT RESPONSE', name='Resolvr', url=None, shot=None,
-         desc=['Issue tracker plus incident escalation for', 'on-call teams: a mini Jira and mini xMatters.'],
-         points=['Mobile Kanban boards for issues', 'Instant alerts, one-tap acknowledgment', 'Auto-escalation when nobody responds'],
-         stack=['React Native', 'Expo', 'Node.js', 'Express', 'MongoDB']),
-    dict(file='interviewer', accent=GREEN, kicker='03 · GENERATIVE AI', name='AI Mock Interviewer', url='automated-ai-interviewer-nbog.vercel.app', shot='interviewer.jpg',
-         desc=['Mock interview platform that tailors questions', 'and grades answers with the Gemini API.'],
-         points=['Questions tailored to role and experience', 'Gemini-graded answers with feedback', 'Sessions and scores stored in PostgreSQL'],
-         stack=['Next.js', 'Tailwind CSS', 'Gemini API', 'PostgreSQL', 'Drizzle']),
+    dict(file='twistlab', accent=CYAN, kicker='04 · 3D · WEB', name='TwistLab', url='mithilbatra.github.io/TwistLab', shot='twistlab.jpg',
+         desc=['Seventeen twisty puzzles in 3D in the browser,', "from the 2×2 cube to the Rubik's Clock."],
+         points=['Pieces generated from their real plane cuts', 'Algorithm player, lessons and a timer', 'Engine tested against known puzzle maths'],
+         stack=['TypeScript', 'React', 'three.js', 'Zustand', 'Vitest']),
 ]
 
 
@@ -231,36 +237,6 @@ def browser(x, y, w, url, shot):
             + f'<rect x="{x + w / 2 - 150}" y="{y + 7}" width="300" height="20" rx="10" fill="{SURFACE}"/>'
             f'<text x="{x + w / 2}" y="{y + 21}" text-anchor="middle" class="mono" font-size="13" fill="{COMMENT}">{escape(url)}</text>'
             f'<image x="{x}" y="{y + 34}" width="{w}" height="{ih}" preserveAspectRatio="xMidYMin slice" clip-path="url(#shot)" href="data:image/jpeg;base64,{data}"/>')
-
-
-def phone(cx, y):
-    """Schematic of Resolvr's incidents screen, using the app's own status colours."""
-    w, h = 236, 420
-    x = cx - w / 2
-    sx, sw = x + 12, w - 24
-    cards = ''
-    for i, (status, color, button) in enumerate([('ACTIVE', '#e74c3c', True), ('ACKNOWLEDGED', '#f39c12', False), ('RESOLVED', '#27ae60', False)]):
-        cy = y + 118 + i * 92
-        ch = 82 if button else 70
-        cards += (f'<rect x="{sx + 10}" y="{cy}" width="{sw - 20}" height="{ch}" rx="8" fill="#fff"/>'
-                  f'<rect x="{sx + 10}" y="{cy}" width="4" height="{ch}" rx="2" fill="{color}"/>'
-                  f'<circle cx="{sx + 28}" cy="{cy + 16}" r="5" fill="{color}"/>'
-                  f'<text x="{sx + 38}" y="{cy + 20}" font-size="10" font-weight="700" fill="{color}">{status}</text>'
-                  f'<rect x="{sx + 24}" y="{cy + 32}" width="{sw - 60}" height="6" rx="3" fill="#bdc3c7"/>'
-                  f'<rect x="{sx + 24}" y="{cy + 46}" width="{sw - 100}" height="6" rx="3" fill="#dfe4e6"/>')
-        if button:
-            cards += (f'<rect x="{sx + 24}" y="{cy + 58}" width="{sw - 48}" height="18" rx="9" fill="#e74c3c"/>'
-                      f'<text x="{sx + sw / 2}" y="{cy + 71}" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" letter-spacing="1">ACKNOWLEDGE</text>')
-    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="36" fill="#0b0d12" stroke="{BORDER}" stroke-width="2"/>'
-            f'<clipPath id="screen"><rect x="{sx}" y="{y + 12}" width="{sw}" height="{h - 24}" rx="26"/></clipPath><g clip-path="url(#screen)">'
-            f'<rect x="{sx}" y="{y + 12}" width="{sw}" height="{h - 24}" fill="#ecf0f1"/>'
-            f'<rect x="{sx}" y="{y + 12}" width="{sw}" height="94" fill="#fff"/>'
-            f'<rect x="{cx - 40}" y="{y + 20}" width="80" height="18" rx="9" fill="#0b0d12"/>'
-            f'<text x="{sx + 16}" y="{y + 66}" font-size="17" font-weight="700" fill="#2c3e50">Incidents</text>'
-            f'<text x="{sx + 16 + sw / 4}" y="{y + 96}" text-anchor="middle" font-size="11" font-weight="600" fill="#3498db">Active</text>'
-            f'<text x="{sx + 16 + 3 * sw / 4 - 32}" y="{y + 96}" text-anchor="middle" font-size="11" fill="#7f8c8d">Past</text>'
-            f'<rect x="{sx}" y="{y + 103}" width="{sw / 2}" height="3" fill="#3498db"/>'
-            f'{cards}</g>')
 
 
 def project_card(p):
@@ -280,11 +256,7 @@ def project_card(p):
         body.append(f'<rect x="{x}" y="{y}" width="{w:.0f}" height="34" rx="17" fill="{a}" fill-opacity=".1" stroke="{a}" stroke-opacity=".45"/>'
                     f'<text x="{x + w / 2:.0f}" y="{y + 23}" text-anchor="middle" font-size="16" fill="{FG}">{escape(name)}</text>')
         x += w + 8
-    if p['shot']:
-        body.append(browser(588, 44, 572, p['url'], p['shot']))
-    else:
-        body.append(phone(874, 30))
-        body.append(f'<text x="1026" y="466" class="mono" font-size="13" fill="{MUTED}">illustration</text>')
+    body.append(browser(588, 44, 572, p['url'], p['shot']))
     label = f'{p["name"]}: {" ".join(p["desc"])} ' + '; '.join(p['points']) + '. Built with ' + ', '.join(p['stack']) + '.'
     write(f'project-{p["file"]}.svg', W, H, label, CARD + BLUR, '', card(W, H, (990, 240), ''.join(body), tint=a))
 

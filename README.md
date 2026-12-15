@@ -20,7 +20,7 @@
 Computer Science undergrad at **NIT Delhi** who builds things end to end, from Spring Boot microservices to ML pipelines to full-stack web apps.
 
 - Software Engineering Intern at **HSBC** (Summer 2026)
-- Contributed Mockito unit tests to [uber-doma-architecture](https://github.com/YeamimHossainSajid/uber-doma-architecture/pull/995) (merged)
+- Open-source contributor with merged PRs in **Apache Fineract**, **Apache Polaris**, **Floci** and **RabbitMQ** ([see below](#open-source))
 - Deputy General Secretary, **Google Developer Student Clubs**, NIT Delhi
 
 <p align="center">
@@ -37,25 +37,60 @@ Computer Science undergrad at **NIT Delhi** who builds things end to end, from S
 - Integrated the **Vidura microservice** into the GPS portal (service and API integration, environment configuration)
 - Supported the **Panorama** application on **Spring Boot + GCP** through production bug fixes and code-quality improvements
 
+## Open source
+
+| Project | Pull request | Status |
+|:--|:--|:--|
+| [Apache Polaris](https://github.com/apache/polaris) | [Return `NONE` instead of an empty `Optional` from `AccessDelegationModeResolver`](https://github.com/apache/polaris/pull/6180) | Merged |
+| [Apache Fineract](https://github.com/apache/fineract) | [Type-safe query for retrieving code values by code](https://github.com/apache/fineract/pull/7090) | Merged |
+| [Floci](https://github.com/floci-io/floci) | [DynamoDB: keep index Query/Scan filters to projected attributes](https://github.com/floci-io/floci/pull/7922) | Merged |
+| [RabbitMQ AMQP 1.0 Java client](https://github.com/rabbitmq/rabbitmq-amqp-java-client) | [Support the internal flag in exchange specification](https://github.com/rabbitmq/rabbitmq-amqp-java-client/pull/507) | Merged |
+| [Crowdin Java API client](https://github.com/crowdin/crowdin-api-client-java) | [Deserialize an empty `FileInfo.fields` array as null](https://github.com/crowdin/crowdin-api-client-java/pull/436) | Merged |
+| [uber-doma-architecture](https://github.com/YeamimHossainSajid/uber-doma-architecture) | [Mockito unit tests for the audit-compliance service layer](https://github.com/YeamimHossainSajid/uber-doma-architecture/pull/995) | Merged |
+| [Apache Iceberg](https://github.com/apache/iceberg) | [ORC: fix reading structs without projected fields](https://github.com/apache/iceberg/pull/19157) | Open |
+| [Keycloak](https://github.com/keycloak/keycloak) | [Document that an empty NetworkPolicy rule list allows all sources](https://github.com/keycloak/keycloak/pull/55441) | Open |
+| [Apache SeaTunnel](https://github.com/apache/seatunnel) | [Zeta: skip slot service reset while slots are assigned](https://github.com/apache/seatunnel/pull/13363) | Open |
+| [Apache Polaris](https://github.com/apache/polaris) | [Share one default AWS credentials provider for Polaris's own S3 FileIO](https://github.com/apache/polaris/pull/6133) | Open |
+| [Apicurio Registry](https://github.com/Apicurio/apicurio-registry) | [Reject duplicate versions when replacing branch versions](https://github.com/Apicurio/apicurio-registry/pull/11073) | Open |
+
+All of them: [pull requests to other repositories](https://github.com/search?q=is%3Apr+author%3AMithilbatra+-user%3AMithilbatra&type=pullrequests).
+
 ## Selected projects
+
+<a href="https://github.com/Mithilbatra/Hivemind"><img src="assets/project-hivemind.svg" width="100%" alt="Hivemind: self-hosted orchestrator for coding agents that plans tasks as a DAG, runs agents in git worktrees and gates changes behind tests and human approval" /></a>
+<p align="center"><a href="https://github.com/Mithilbatra/Hivemind"><b>Code</b></a></p>
+
+<a href="https://github.com/Mithilbatra/AlgoForge"><img src="assets/project-algoforge.svg" width="100%" alt="AlgoForge: competitive programming platform with a Docker-sandboxed judge, timed assessments and an AI hint coach" /></a>
+<p align="center"><a href="https://github.com/Mithilbatra/AlgoForge"><b>Code</b></a></p>
 
 <a href="http://mithil-f1-pitwall.duckdns.org"><img src="assets/project-pitwall.svg" width="100%" alt="Pit Wall: F1 podium prediction and analytics dashboard on live FastF1 data" /></a>
 <p align="center"><a href="https://github.com/Mithilbatra/F1_ML_project"><b>Code</b></a> &nbsp;·&nbsp; <a href="http://mithil-f1-pitwall.duckdns.org"><b>Live demo</b></a></p>
 
-<a href="https://github.com/Mithilbatra/Resolvr---An-Issue-Tracker-Incident-Escalation-System"><img src="assets/project-resolvr.svg" width="100%" alt="Resolvr: mobile issue tracker with incident alerts and auto-escalation" /></a>
-<p align="center"><a href="https://github.com/Mithilbatra/Resolvr---An-Issue-Tracker-Incident-Escalation-System"><b>Code</b></a></p>
+<a href="https://mithilbatra.github.io/TwistLab/"><img src="assets/project-twistlab.svg" width="100%" alt="TwistLab: seventeen twisty puzzles in 3D in the browser, with an algorithm player, lessons and a timer" /></a>
+<p align="center"><a href="https://github.com/Mithilbatra/TwistLab"><b>Code</b></a> &nbsp;·&nbsp; <a href="https://mithilbatra.github.io/TwistLab/"><b>Live demo</b></a></p>
 
-<a href="https://automated-ai-interviewer-nbog.vercel.app"><img src="assets/project-interviewer.svg" width="100%" alt="AI Mock Interviewer: Gemini-powered mock interviews with graded feedback" /></a>
-<p align="center"><a href="https://github.com/Mithilbatra/automated_ai_interviewer"><b>Code</b></a> &nbsp;·&nbsp; <a href="https://automated-ai-interviewer-nbog.vercel.app"><b>Live demo</b></a></p>
+### More projects
 
-More of my work lives in **[openCodes](https://github.com/Mithilbatra/openCodes)**.
+| Project | What it is |
+|:--|:--|
+| [SentriX](https://github.com/Mithilbatra/SentriX) | Real-time UPI fraud detection with fraud-ring and mule-account detection, on Kafka, Spark MLlib and HBase. Team of four, Big Data course. |
+| [FLOWSTATE](https://github.com/Mithilbatra/FLOWSTATE) | Live football match overlay: score, xG, a momentum meter and formations in an always-on-top Electron window. |
+| [Rydar](https://github.com/Mithilbatra/Rydar) | MotoGP-styled ride tracker for bicycles and motorbikes, with live GPS, an estimated lean angle and offline history. Expo, React Native, Supabase. |
+| [Canonical Profile Transformer](https://github.com/Mithilbatra/CanonicalProfileTransformer) | Merges candidate data from CSV, ATS, GitHub, LinkedIn and notes into one profile, with provenance and per-field confidence. |
+| [time-windows-for-free](https://github.com/Mithilbatra/time-windows-for-free) | An ancilla-free time-window encoding for QAOA on the TSP with time windows, with code, results and a paper. |
+| [Snapdragon AI Lab](https://github.com/Mithilbatra/Snapdragon-AI-Lab-Challenge) | Private, offline meeting assistant: transcription, summaries and action items on the Snapdragon NPU. |
+| [AI Mock Interviewer](https://github.com/Mithilbatra/automated_ai_interviewer) | Mock interviews with role-tailored questions and Gemini-graded feedback. [Live demo](https://automated-ai-interviewer-nbog.vercel.app). |
+| [Resolvr](https://github.com/Mithilbatra/Resolvr---An-Issue-Tracker-Incident-Escalation-System) | Mobile issue tracker with incident alerts and auto-escalation. React Native, Node.js, MongoDB. |
+| [Amazon ML Challenge 2026](https://github.com/Mithilbatra/AmazonMLChallenge_2026) | Offline business entity resolution across three sources, using only name and address. |
+
+Everything else is on my [repositories page](https://github.com/Mithilbatra?tab=repositories).
 
 ## Tech stack
 
 <table>
   <tr><td><b>Languages</b></td><td>Java · Python · C · C++ · JavaScript · TypeScript</td></tr>
-  <tr><td><b>Frameworks</b></td><td>Spring Boot · Next.js · React · Node.js · Flask · Tailwind CSS · OpenCV</td></tr>
-  <tr><td><b>Databases</b></td><td>PostgreSQL · MySQL · MongoDB</td></tr>
+  <tr><td><b>Frameworks</b></td><td>Spring Boot · FastAPI · Next.js · React · React Native · Node.js · Flask · three.js · Tailwind CSS · OpenCV</td></tr>
+  <tr><td><b>Databases</b></td><td>PostgreSQL · MySQL · MongoDB · Redis</td></tr>
   <tr><td><b>Cloud &amp; DevOps</b></td><td>GCP · AWS · Azure · Docker · Git · GitHub Actions</td></tr>
   <tr><td><b>AI / ML</b></td><td>scikit-learn · Pandas · Machine Learning · Deep Learning</td></tr>
   <tr><td><b>Core</b></td><td>REST APIs · Microservices · Webhooks · DSA · OOP · Design Patterns</td></tr>
