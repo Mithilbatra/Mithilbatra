@@ -143,11 +143,11 @@ Software Engineering · Database Management Systems · Machine Learning · Artif
      width="100%" alt="GitHub contributions, streaks, activity and top languages" />
 </p>
 
-<p align="center">
-  <img height="195" src="https://leetcard.jacoblin.cool/mithilbatra?theme=dark&font=Inter&border=0&radius=10" alt="LeetCode stats" />
-</p>
+<!-- <p align="center"> -->
+  <!-- <img height="195" src="https://leetcard.jacoblin.cool/mithilbatra?theme=dark&font=Inter&border=0&radius=10" alt="LeetCode stats" /> -->
+<!-- </p> -->
 
-<p align="center">
+<!-- <p align="center">
   <picture>
   <source media="(prefers-color-scheme: dark)"
           srcset="https://raw.githubusercontent.com/Mithilbatra/Mithilbatra/profile-assets/snake-dark.svg" />
@@ -156,7 +156,7 @@ Software Engineering · Database Management Systems · Machine Learning · Artif
   <img src="https://raw.githubusercontent.com/Mithilbatra/Mithilbatra/profile-assets/snake.svg"
        width="100%" alt="Contribution graph" />
 </picture>
-</p>
+</p> -->
 
 <p align="center">
   <a href="https://github.com/PramudithaN/git-tulkun">
