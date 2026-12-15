@@ -140,11 +140,10 @@ Software Engineering · Database Management Systems · Machine Learning · Artif
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Mithilbatra/Mithilbatra/profile-assets/github-stats.svg"
-     width="100%" alt="GitHub activity and top languages" />
+     width="100%" alt="GitHub contributions, streaks, activity and top languages" />
 </p>
 
 <p align="center">
-  <img src="https://streak-stats.demolab.com?user=Mithilbatra&background=161B22&border=30363D&stroke=30363D&ring=7AA2F7&fire=7AA2F7&currStreakNum=E6EDF3&sideNums=E6EDF3&currStreakLabel=7AA2F7&sideLabels=8B949E&dates=8B949E" alt="GitHub streak" />
   <img height="195" src="https://leetcard.jacoblin.cool/mithilbatra?theme=dark&font=Inter&border=0&radius=10" alt="LeetCode stats" />
 </p>
 

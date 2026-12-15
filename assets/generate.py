@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import urllib.request
+from datetime import date, datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -266,15 +267,17 @@ def projects():
         project_card(p)
 
 
-STATS_QUERY = """query($login: String!) { user(login: $login) {
+STATS_QUERY = """query($login: String!) { user(login: $login) { createdAt
   repositories(ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false, first: 100) { totalCount nodes { stargazerCount
     languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } } } }
   contributionsCollection { totalCommitContributions contributionCalendar { totalContributions } }
   pullRequests(states: MERGED) { totalCount } } }"""
+CALENDAR_QUERY = """query($login: String!, $from: DateTime!, $to: DateTime!) { user(login: $login) {
+  contributionsCollection(from: $from, to: $to) { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }"""
 
 
-def fetch_stats(login, token):
-    req = urllib.request.Request('https://api.github.com/graphql', json.dumps({'query': STATS_QUERY, 'variables': {'login': login}}).encode(),
+def graphql(token, query, variables):
+    req = urllib.request.Request('https://api.github.com/graphql', json.dumps({'query': query, 'variables': variables}).encode(),
                                  {'Authorization': f'bearer {token}', 'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=30) as r:
         data = json.load(r)
@@ -283,8 +286,57 @@ def fetch_stats(login, token):
     return data['data']['user']
 
 
+def fetch_stats(login, token):
+    user = graphql(token, STATS_QUERY, {'login': login})
+    now = datetime.now(timezone.utc)
+    today, days = now.date().isoformat(), {}
+    # The API serves at most one year of calendar per query, so fetch each calendar year since the account was created.
+    for year in range(int(user['createdAt'][:4]), now.year + 1):
+        to = min(f'{year}-12-31T23:59:59Z', now.strftime('%Y-%m-%dT%H:%M:%SZ'))
+        cal = graphql(token, CALENDAR_QUERY, {'login': login, 'from': f'{year}-01-01T00:00:00Z', 'to': to})
+        for week in cal['contributionsCollection']['contributionCalendar']['weeks']:
+            days.update((d['date'], d['contributionCount']) for d in week['contributionDays'] if d['date'] <= today)
+    user['days'] = sorted(days.items())
+    return user
+
+
+def streaks(days):
+    """Total contributions, and the current and longest streaks as (days, first date, last date), from [(iso date, count)]
+    sorted by date with no gaps. A last day (today) with no contributions yet does not break the current streak.
+
+    >>> streaks([('2026-01-01', 2), ('2026-01-02', 1), ('2026-01-03', 0), ('2026-01-04', 3), ('2026-01-05', 0)])
+    (6, (1, '2026-01-04', '2026-01-04'), (2, '2026-01-01', '2026-01-02'))
+    >>> streaks([('2026-01-01', 1), ('2026-01-02', 0), ('2026-01-03', 0)])
+    (1, (0, None, None), (1, '2026-01-01', '2026-01-01'))
+    """
+    longest, run = (0, None, None), (0, None, None)
+    for date, count in days:
+        run = (run[0] + 1, run[1] or date, date) if count else (0, None, None)
+        longest = max(longest, run, key=lambda s: s[0])
+    end = len(days) - 1 - (bool(days) and days[-1][1] == 0)
+    start = end
+    while start >= 0 and days[start][1]:
+        start -= 1
+    current = (end - start, days[start + 1][0], days[end][0]) if end > start else (0, None, None)
+    return sum(c for _, c in days), current, longest
+
+
+def day(iso):
+    d = date.fromisoformat(iso)
+    return f'{d:%b} {d.day}' + ('' if d.year == datetime.now(timezone.utc).year else f', {d.year}')
+
+
+def span(streak):
+    return day(streak[1]) if streak[1] == streak[2] else f'{day(streak[1])} – {day(streak[2])}'
+
+
 def github_stats(user):
-    W, H = 860, 210
+    W, H = 860, 334
+    total_all, current, longest = streaks(user['days'])
+    first = next((d for d, c in user['days'] if c), None)
+    tiles = [(f'{total_all:,}', 'Total contributions', f'{day(first)} – Present' if first else ''),
+             (current[0], 'Current streak', span(current) if current[0] else 'No streak right now'),
+             (longest[0], 'Longest streak', span(longest) if longest[0] else '')]
     repos = user['repositories']
     langs = {}
     for repo in repos['nodes']:
@@ -299,9 +351,18 @@ def github_stats(user):
             ('Commits (last year)', cc['totalCommitContributions']),
             ('Merged pull requests', user['pullRequests']['totalCount']),
             ('Public repositories', repos['totalCount'])]
-    body = [f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="14" fill="{BG}" stroke="{BORDER}" stroke-width="1.5"/>',
-            f'<text x="32" y="42" class="h">GitHub activity</text><text x="452" y="42" class="h">Top languages</text>',
-            f'<line x1="420" y1="28" x2="420" y2="{H - 28}" stroke="{BORDER}"/>']
+    body = [f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="14" fill="{BG}" stroke="{BORDER}" stroke-width="1.5"/>']
+    for i, (value, name, dates) in enumerate(tiles):
+        cx = W * (2 * i + 1) // 6
+        body.append(f'<text x="{cx}" y="64" text-anchor="middle" class="big">{value}</text>'
+                    f'<text x="{cx}" y="90" text-anchor="middle" class="t{" cur" if i == 1 else ""}">{name}</text>'
+                    f'<text x="{cx}" y="112" text-anchor="middle" class="p">{dates}</text>')
+    body += [f'<line x1="{W // 3}" y1="34" x2="{W // 3}" y2="106" stroke="{BORDER}"/><line x1="{2 * W // 3}" y1="34" x2="{2 * W // 3}" y2="106" stroke="{BORDER}"/>',
+             f'<line x1="32" y1="138" x2="{W - 32}" y2="138" stroke="{BORDER}"/>',
+             # The activity and languages panel keeps its own coordinates, moved down below the streak strip.
+             '<g transform="translate(0 124)">',
+             f'<text x="32" y="42" class="h">GitHub activity</text><text x="452" y="42" class="h">Top languages</text>',
+             f'<line x1="420" y1="28" x2="420" y2="182" stroke="{BORDER}"/>']
     for i, (label, value) in enumerate(rows):
         y = 84 + i * 32
         body.append(f'<text x="32" y="{y}" class="k">{label}</text><text x="388" y="{y}" text-anchor="end" class="v">{value:,}</text>')
@@ -321,9 +382,13 @@ def github_stats(user):
 .k {{ font-size: 15px; fill: {COMMENT}; }}
 .v {{ font-size: 17px; font-weight: 600; fill: {FG}; font-variant-numeric: tabular-nums; }}
 .p {{ font-size: 14px; fill: {MUTED}; font-variant-numeric: tabular-nums; }}
+.big {{ font-size: 34px; font-weight: 700; fill: {FG}; font-variant-numeric: tabular-nums; }}
+.t {{ font-size: 15px; font-weight: 600; fill: {COMMENT}; }}
+.cur {{ fill: {BLUE}; }}
 '''
-    label = 'GitHub activity: ' + ', '.join(f'{k} {v}' for k, v in rows) + '. Top languages: ' + ', '.join(n for n, _ in top)
-    write('github-stats.svg', W, H, label, '', css, ''.join(body))
+    label = (f'GitHub activity: {total_all:,} total contributions, current streak {current[0]} day{"s" * (current[0] != 1)}, longest streak {longest[0]} days, '
+             + ', '.join(f'{k} {v}' for k, v in rows) + '. Top languages: ' + ', '.join(n for n, _ in top))
+    write('github-stats.svg', W, H, label, '', css, ''.join(body) + '</g>')
 
 
 if __name__ == '__main__':
