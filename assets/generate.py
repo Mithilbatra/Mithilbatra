@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Builds the SVGs used by README.md. Edit the content below, then run: python3 assets/generate.py
 
-`python3 assets/generate.py --github-stats DIR` fetches live GitHub numbers (needs GITHUB_TOKEN) and writes DIR/github-stats.svg.
+`python3 assets/generate.py --github-stats DIR` fetches live GitHub and LeetCode numbers (needs GITHUB_TOKEN) and writes
+DIR/github-stats.svg, DIR/contrib-heatmap.svg and DIR/leetcode.svg.
 """
 import base64
 import json
+import math
 import os
 import sys
 import urllib.request
-from datetime import date, datetime, timezone
+from calendar import day_name
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -155,13 +158,18 @@ g, rect {{ animation-duration: {T:.2f}s; animation-iteration-count: infinite; an
 .blink {{ animation: blink 1s steps(1) infinite; }}
 @keyframes blink {{ 50% {{ opacity: 0; }} }}
 '''
-    body = f'''<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" fill="{BG}"/>
-<rect x="1" y="1" width="{W - 2}" height="38" rx="12" fill="{BG2}"/><rect x="1" y="26" width="{W - 2}" height="13" fill="{BG2}"/>
+    write('terminal.svg', W, H, 'Terminal: Mithil Batra, CS undergrad at NIT Delhi (CGPA 8.93), Software Engineering Intern at HSBC, works on backend, full-stack, machine learning and open source',
+          '', css, window(W, H, 'mithil@nit-delhi: ~ — zsh', ''.join(rows)))
+
+
+def window(w, h, title, body):
+    """macOS-style terminal window shared by the terminal, heatmap and LeetCode cards. Needs a .ttl rule in the card's CSS."""
+    return f'''<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="12" fill="{BG}"/>
+<rect x="1" y="1" width="{w - 2}" height="38" rx="12" fill="{BG2}"/><rect x="1" y="26" width="{w - 2}" height="13" fill="{BG2}"/>
 <circle cx="24" cy="20" r="6.5" fill="{RED}"/><circle cx="46" cy="20" r="6.5" fill="{YELLOW}"/><circle cx="68" cy="20" r="6.5" fill="{GREEN}"/>
-<text x="{W / 2}" y="24" text-anchor="middle" class="mono ttl">mithil@nit-delhi: ~ — zsh</text>
-{''.join(rows)}
-<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" fill="none" stroke="{BORDER}" stroke-width="2"/>'''
-    write('terminal.svg', W, H, 'Terminal: Mithil Batra, CS undergrad at NIT Delhi (CGPA 8.93), Software Engineering Intern at HSBC, works on backend, full-stack, machine learning and open source', '', css, body)
+<text x="{w / 2}" y="24" text-anchor="middle" class="mono ttl">{title}</text>
+{body}
+<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="12" fill="none" stroke="{BORDER}" stroke-width="2"/>'''
 
 
 def stats():
@@ -270,7 +278,8 @@ def projects():
 STATS_QUERY = """query($login: String!) { user(login: $login) { createdAt
   repositories(ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false, first: 100) { totalCount nodes { stargazerCount
     languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } } } }
-  contributionsCollection { totalCommitContributions contributionCalendar { totalContributions } }
+  contributionsCollection { totalCommitContributions contributionCalendar { totalContributions
+    weeks { contributionDays { date contributionCount contributionLevel } } } }
   pullRequests(states: MERGED) { totalCount } } }"""
 CALENDAR_QUERY = """query($login: String!, $from: DateTime!, $to: DateTime!) { user(login: $login) {
   contributionsCollection(from: $from, to: $to) { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }"""
@@ -391,11 +400,256 @@ def github_stats(user):
     write('github-stats.svg', W, H, label, '', css, ''.join(body) + '</g>')
 
 
+# The heatmap and LeetCode cards are adapted from github.com/Abhishek6122008's profile, in this profile's window and colours.
+# Animations run "both" ways from a hidden start, so with reduced motion everything still shows.
+TERM_CSS = f'''
+text {{ font-family: {MONO}; }}
+.ttl {{ font-size: 12px; fill: {COMMENT}; }}
+.fin {{ animation: fin .6s ease-out both; }}
+@keyframes fin {{ from {{ opacity: 0; }} }}
+'''
+LEVELS = {'NONE': 0, 'FIRST_QUARTILE': 1, 'SECOND_QUARTILE': 2, 'THIRD_QUARTILE': 3, 'FOURTH_QUARTILE': 4}
+HEAT = [SURFACE, '#0e4429', '#006d32', '#26a641', '#39d353', '#69f0a0']  # GitHub's dark greens; the last marks the best day
+
+
+def heatmap(user):
+    W, H, CELL, STEP = 860, 276, 11, 14  # fits the 54 weeks a year can span
+    cal = user['contributionsCollection']['contributionCalendar']
+    today = datetime.now(timezone.utc).date().isoformat()
+    days = [d for w in cal['weeks'] for d in w['contributionDays'] if d['date'] <= today]
+    first = date.fromisoformat(days[0]['date'])
+    start = first - timedelta(days=(first.weekday() + 1) % 7)  # back up to Sunday
+    cols = (date.fromisoformat(days[-1]['date']) - start).days // 7 + 1
+    grid_w = cols * STEP - (STEP - CELL)
+    x0, y0 = (W - grid_w) / 2 + 12, 92
+    best = max(days, key=lambda d: d['contributionCount'])
+    cells, clip, months, last_month = [], [], [], None
+    for d in days:
+        dt = date.fromisoformat(d['date'])
+        c, r = divmod((dt - start).days, 7)
+        x, y = x0 + c * STEP, y0 + r * STEP
+        n = d['contributionCount']
+        lvl = 5 if n and n == best['contributionCount'] else LEVELS[d['contributionLevel']]
+        cells.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{CELL}" height="{CELL}" rx="2.5" fill="{HEAT[lvl]}" class="c" '
+                     f'style="animation-delay:{(c + r * 1.5) * 0.018:.3f}s"><title>{n} on {d["date"]}</title></rect>')
+        clip.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{CELL}" height="{CELL}" rx="2.5"/>')
+        if r == 0 and dt.month != last_month and dt.day <= 7 and c < cols - 2:
+            months.append(f'<text x="{x:.1f}" y="{y0 - 9}" font-size="11" fill="{COMMENT}">{dt:%b}</text>')
+            last_month = dt.month
+    weekdays = ''.join(f'<text x="{x0 - 10}" y="{y0 + r * STEP + 10}" font-size="10" fill="{COMMENT}" text-anchor="end">{n}</text>'
+                       for r, n in ((1, 'Mon'), (3, 'Wed'), (5, 'Fri')))
+    lx, ly = x0 + grid_w - 6 * STEP - 40, y0 + 7 * STEP + 14
+    legend = (f'<text x="{lx - 8}" y="{ly + 10}" font-size="11" fill="{COMMENT}" text-anchor="end">Less</text>'
+              + ''.join(f'<rect x="{lx + i * STEP}" y="{ly}" width="{CELL}" height="{CELL}" rx="2.5" fill="{p}"/>' for i, p in enumerate(HEAT))
+              + f'<text x="{lx + 6 * STEP + 4}" y="{ly + 10}" font-size="11" fill="{COMMENT}">More</text>')
+    by_weekday = [0] * 7
+    for d in days:
+        by_weekday[date.fromisoformat(d['date']).weekday()] += d['contributionCount']
+    # Streaks are already on the stats card above, so this footer shows other numbers.
+    stats = [(f'{cal["totalContributions"]:,}', 'contributions', GREEN),
+             (f'{sum(1 for d in days if d["contributionCount"])}', 'active days', CYAN),
+             (day_name[by_weekday.index(max(by_weekday))], 'busiest weekday', PURPLE),
+             (f'{best["contributionCount"]}', f'best day · {date.fromisoformat(best["date"]):%b %d}', ORANGE)]
+    foot, sx = [], x0
+    for i, (v, label, color) in enumerate(stats):
+        foot.append(f'<g class="fin" style="animation-delay:{1.6 + i * 0.15:.2f}s"><text x="{sx:.1f}" y="{H - 26}" font-size="15" font-weight="700" fill="{color}">{v}'
+                    f'<tspan font-size="11" font-weight="400" fill="{COMMENT}" dx="6">{label}</tspan></text></g>')
+        sx += (len(v) + len(label)) * 7.2 + 44
+    defs = (f'<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            f'<stop offset="0.5" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+            f'<clipPath id="gridClip">{"".join(clip)}</clipPath>')
+    css = TERM_CSS + '''
+.c { transform-box: fill-box; transform-origin: center; animation: pop .45s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { from { opacity: 0; transform: scale(.2); } }
+'''
+    body = f'''<g transform="translate(0 6)">
+<text x="{x0}" y="{y0 - 34}" font-size="13" fill="{FG}"><tspan fill="{GREEN}">$</tspan> git log --since="1 year ago" | heatmap</text>
+{''.join(months)}{weekdays}
+{''.join(cells)}
+<g clip-path="url(#gridClip)"><rect x="{x0 - 160}" y="{y0}" width="160" height="{7 * STEP}" fill="url(#sweep)">
+  <animate attributeName="x" values="{x0 - 160};{x0 + grid_w + 160}" begin="2.2s" dur="3.2s" repeatCount="indefinite"/></rect></g>
+{legend}
+{''.join(foot)}</g>'''
+    label = f'Contribution heatmap for the last year: {cal["totalContributions"]:,} contributions, best day {best["contributionCount"]} on {best["date"]}'
+    write('contrib-heatmap.svg', W, H, label, defs, css, window(W, H, 'contributions.sh', body))
+
+
+LEETCODE_USER = 'mithilbatra'
+LC_QUERY = """query($u: String!) { allQuestionsCount { difficulty count }
+  matchedUser(username: $u) { profile { ranking } submitStatsGlobal { acSubmissionNum { difficulty count } }
+    problemsSolvedBeatsStats { difficulty percentage } userCalendar { streak totalActiveDays submissionCalendar } badges { displayName }
+    languageProblemCount { languageName problemsSolved }
+    tagProblemCounts { advanced { tagName problemsSolved } intermediate { tagName problemsSolved } fundamental { tagName problemsSolved } } }
+  userContestRanking(username: $u) { attendedContestsCount rating topPercentage } }"""
+LC, EASY, MEDIUM, HARD = '#ffa116', '#00b8a3', '#ffc01e', '#ff375f'
+DIFFS = [('Easy', EASY), ('Medium', MEDIUM), ('Hard', HARD)]
+CH = 6.6  # monospace advance at 11px
+
+
+def fetch_leetcode(username):
+    req = urllib.request.Request('https://leetcode.com/graphql', json.dumps({'query': LC_QUERY, 'variables': {'u': username}}).encode(),
+                                 {'Content-Type': 'application/json', 'Referer': f'https://leetcode.com/u/{username}/', 'User-Agent': 'Mozilla/5.0 profile-cards'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)['data']
+    user = data['matchedUser']
+    if not user:
+        raise ValueError(f'LeetCode user {username!r} not found')
+    cal = {datetime.fromtimestamp(int(ts), timezone.utc).date().isoformat(): n
+           for ts, n in json.loads(user['userCalendar']['submissionCalendar'] or '{}').items()}
+    today = datetime.now(timezone.utc).date()
+    last_year = [(d.isoformat(), cal.get(d.isoformat(), 0)) for d in (today - timedelta(days=n) for n in range(365, -1, -1))]
+    tags = {t['tagName']: t['problemsSolved'] for level in user['tagProblemCounts'].values() for t in level}
+    langs = sorted(user['languageProblemCount'], key=lambda l: -l['problemsSolved'])
+    return {'username': username,
+            'solved': {s['difficulty']: s['count'] for s in user['submitStatsGlobal']['acSubmissionNum']},
+            'total': {q['difficulty']: q['count'] for q in data['allQuestionsCount']},
+            'beats': {b['difficulty']: b['percentage'] for b in user['problemsSolvedBeatsStats'] or [] if b['percentage'] is not None},
+            'ranking': user['profile']['ranking'],
+            'contest': data['userContestRanking'],
+            'current_streak': streaks(last_year)[1][0],
+            'max_streak': user['userCalendar']['streak'],
+            'active_days': user['userCalendar']['totalActiveDays'],
+            'badge': next((b['displayName'] for b in user['badges']), ''),
+            'language': langs[0]['languageName'] if langs else '',
+            'top_tags': sorted(tags.items(), key=lambda t: -t[1])[:8],
+            'calendar': cal}
+
+
+def lc_donut(lc, cx, cy, r):
+    solved = [lc['solved'].get(d, 0) for d, _ in DIFFS]
+    total, circ = sum(solved) or 1, 2 * math.pi * r
+    gap = 3 if sum(1 for s in solved if s) > 1 else 0
+    out, cum = [f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{BORDER}" stroke-width="10"/>'], 0.0
+    for k, ((_, color), n) in enumerate(zip(DIFFS, solved)):
+        seg = circ * n / total
+        if seg > gap:
+            out.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="10" stroke-dasharray="0 {circ:.1f}" '
+                       f'stroke-dashoffset="{-cum:.1f}" transform="rotate(-90 {cx} {cy})">'
+                       f'<animate attributeName="stroke-dasharray" from="0 {circ:.1f}" to="{seg - gap:.1f} {circ:.1f}" begin="{0.6 + k * 0.45:.2f}s" dur="0.7s" fill="freeze" '
+                       f'calcMode="spline" keySplines=".3 .7 .3 1" keyTimes="0;1"/></circle>')
+        cum += seg
+    out.append(f'<g class="fin" style="animation-delay:.4s" text-anchor="middle">'
+               f'<text x="{cx}" y="{cy + 6}" font-size="34" font-weight="800" fill="{FG}">{lc["solved"].get("All", total)}</text>'
+               f'<text x="{cx}" y="{cy + 26}" font-size="11" fill="{COMMENT}">solved</text></g>')
+    return ''.join(out)
+
+
+def lc_bars(lc, x, y, bw):
+    out = []
+    for k, (d, color) in enumerate(DIFFS):
+        ry, beats = y + k * 52, lc['beats'].get(d)
+        right = (f'<text x="{x + bw}" y="{ry}" font-size="11" fill="{COMMENT}" text-anchor="end">beats '
+                 f'<tspan fill="{color}" font-weight="700">{beats:.1f}%</tspan></text>' if beats is not None else '')
+        fill = bw * (beats if beats is not None else 100 * lc['solved'].get(d, 0) / max(1, lc['total'].get(d, 1))) / 100
+        out.append(f'<g class="fin" style="animation-delay:{0.5 + k * 0.15:.2f}s">'
+                   f'<text x="{x}" y="{ry}" font-size="13" font-weight="700" fill="{color}">{d}</text>'
+                   f'<text x="{x + 72}" y="{ry}" font-size="15" font-weight="700" fill="{FG}">{lc["solved"].get(d, 0)}'
+                   f'<tspan font-size="11" font-weight="400" fill="{COMMENT}"> / {lc["total"].get(d, 0):,}</tspan></text>{right}'
+                   f'<rect x="{x}" y="{ry + 10}" width="{bw}" height="6" rx="3" fill="{BORDER}"/>'
+                   f'<rect x="{x}" y="{ry + 10}" width="0" height="6" rx="3" fill="{color}">'
+                   f'<animate attributeName="width" from="0" to="{fill:.1f}" begin="{0.9 + k * 0.2:.2f}s" dur="1.1s" fill="freeze" '
+                   f'calcMode="spline" keySplines=".2 .8 .2 1" keyTimes="0;1"/></rect></g>')
+    return ''.join(out)
+
+
+def lc_contest(lc, x, y):
+    c = lc['contest']
+    if c and c['attendedContestsCount']:
+        rows = [f'<text x="{x}" y="{y}" font-size="11" fill="{COMMENT}">contest rating</text>',
+                f'<text x="{x}" y="{y + 40}" font-size="40" font-weight="800" fill="url(#lcGrad)">{round(c["rating"])}</text>',
+                f'<text x="{x}" y="{y + 64}" font-size="12" fill="{FG}">top {c["topPercentage"]:g}%<tspan fill="{COMMENT}">  ·  {c["attendedContestsCount"]} contests</tspan></text>']
+    else:
+        rows = [f'<text x="{x}" y="{y}" font-size="11" fill="{COMMENT}">global rank</text>',
+                f'<text x="{x}" y="{y + 40}" font-size="34" font-weight="800" fill="url(#lcGrad)">#{lc["ranking"]:,}</text>']
+        if lc['badge']:
+            rows.append(f'<text x="{x}" y="{y + 64}" font-size="12" fill="{LC}">&#9670; {escape(lc["badge"])}</text>')
+    rows += [f'<text x="{x}" y="{y + 102}" font-size="20" font-weight="800" fill="{LC}">{lc["current_streak"]}d'
+             f'<tspan font-size="11" font-weight="400" fill="{COMMENT}" dx="6">current streak</tspan></text>',
+             f'<text x="{x}" y="{y + 124}" font-size="11" fill="{COMMENT}">{lc["max_streak"]}d best  ·  {lc["active_days"]} active days</text>']
+    return ''.join(f'<g class="fin" style="animation-delay:{0.7 + k * 0.12:.2f}s">{r}</g>' for k, r in enumerate(rows))
+
+
+def lc_weekly(lc, x0, base, width, hmax):
+    cal = {date.fromisoformat(d): n for d, n in lc['calendar'].items()}
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=364)
+    start -= timedelta(days=(start.weekday() + 1) % 7)  # back up to Sunday
+    weeks = (today - start).days // 7 + 1
+    counts = [sum(cal.get(start + timedelta(days=w * 7 + i), 0) for i in range(7)) for w in range(weeks)]
+    peak, step = max(counts) or 1, width / weeks
+    out, months, last = [], [], None
+    for w, n in enumerate(counts):
+        x, wk = x0 + w * step, start + timedelta(days=w * 7)
+        tip = f'<title>{n} submissions · week of {wk:%b %d}</title>'
+        if n:
+            h = 4 + (hmax - 4) * n / peak
+            out.append(f'<rect class="b" style="animation-delay:{1.2 + w * 0.02:.2f}s" x="{x:.1f}" y="{base - h:.1f}" width="{step - 3.5:.1f}" '
+                       f'height="{h:.1f}" rx="2" fill="url(#barGrad)" opacity="{0.45 + 0.55 * n / peak:.2f}">{tip}</rect>')
+        else:
+            out.append(f'<rect x="{x:.1f}" y="{base - 2}" width="{step - 3.5:.1f}" height="2" rx="1" fill="{BORDER}">{tip}</rect>')
+        for i in range(7):
+            d = wk + timedelta(days=i)
+            if d.day == 1 and d.month != last and w < weeks - 2:
+                months.append(f'<text x="{x:.1f}" y="{base + 15}" font-size="10" fill="{COMMENT}">{d:%b}</text>')
+                last = d.month
+    return ''.join(out + months), sum(counts)
+
+
+def lc_chips(lc, x, y, xmax):
+    out = []
+    for k, (tag, n) in enumerate(lc['top_tags']):
+        w = (len(tag) + len(str(n))) * CH + 26
+        if x + w > xmax:
+            break
+        out.append(f'<g class="fin" style="animation-delay:{2.2 + k * 0.08:.2f}s">'
+                   f'<rect x="{x:.1f}" y="{y - 14}" width="{w:.1f}" height="20" rx="10" fill="{BG2}" stroke="{BORDER}"/>'
+                   f'<text x="{x + 10:.1f}" y="{y}" font-size="11" fill="{FG}">{escape(tag)}<tspan dx="6" fill="{LC}">{n}</tspan></text></g>')
+        x += w + 8
+    return ''.join(out)
+
+
+def leetcode(lc):
+    W, H = 860, 406
+    u = escape(lc['username'])
+    badge = escape(lc['badge']) if lc['contest'] and lc['contest']['attendedContestsCount'] else ''  # else lc_contest shows it
+    bars, subs = lc_weekly(lc, 36, 322, W - 72, 46)
+    note = f'  ·  mostly {escape(lc["language"])}' if lc['language'] else ''
+    defs = (grad('lcGrad', [(0, LC), (1, MEDIUM)]) + grad('barGrad', [(0, MEDIUM), (1, LC)], 0, 1)
+            + f'<radialGradient id="halo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="{LC}" stop-opacity="0.14"/>'
+              f'<stop offset="1" stop-color="{LC}" stop-opacity="0"/></radialGradient>')
+    css = TERM_CSS + '''
+.b { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .7s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes grow { from { transform: scaleY(0); } }
+'''
+    body = f'''<g transform="translate(0 6)">
+<text x="36" y="62" font-size="13" fill="{FG}"><tspan fill="{LC}">$</tspan> leetcode --user {u} --stats</text>
+<text x="{W - 36}" y="62" font-size="11" fill="{COMMENT}" text-anchor="end">leetcode.com/u/{u}</text>
+<circle cx="132" cy="168" r="96" fill="url(#halo)"/>
+{lc_donut(lc, 132, 168, 60)}
+{lc_bars(lc, 248, 118, 300)}
+<line x1="582" y1="96" x2="582" y2="238" stroke="{BORDER}"/>
+{lc_contest(lc, 610, 106)}
+<g class="fin" style="animation-delay:1s"><text x="36" y="262" font-size="11" fill="{COMMENT}">submissions per week  ·  <tspan fill="{FG}">{subs:,}</tspan> in the last year{note}</text></g>
+{bars}
+{lc_chips(lc, 36, 378, W - 36 - ((len(lc['badge']) + 2) * CH + 16 if badge else 0))}
+{f'<g class="fin" style="animation-delay:2.6s"><text x="{W - 36}" y="378" font-size="11" fill="{LC}" text-anchor="end">&#9670; {badge}</text></g>' if badge else ''}</g>'''
+    s = lc['solved']
+    label = (f'LeetCode: {s.get("All", 0)} problems solved ({s.get("Easy", 0)} easy, {s.get("Medium", 0)} medium, {s.get("Hard", 0)} hard), '
+             f'current streak {lc["current_streak"]} days, best streak {lc["max_streak"]} days, {subs:,} submissions in the last year')
+    write('leetcode.svg', W, H, label, defs, css, window(W, H, 'leetcode.sh', body))
+
+
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--github-stats']:
         OUT = Path(sys.argv[2])
         OUT.mkdir(parents=True, exist_ok=True)
-        github_stats(fetch_stats(os.environ.get('GITHUB_REPOSITORY_OWNER', 'Mithilbatra'), os.environ['GITHUB_TOKEN']))
+        user = fetch_stats(os.environ.get('GITHUB_REPOSITORY_OWNER', 'Mithilbatra'), os.environ['GITHUB_TOKEN'])
+        github_stats(user)
+        heatmap(user)
+        try:
+            leetcode(fetch_leetcode(LEETCODE_USER))
+        except (OSError, ValueError, KeyError, TypeError) as e:  # LeetCode sometimes blocks CI runners
+            print(f'LeetCode fetch failed ({e}); keeping the previous leetcode.svg')
     else:
         for build in (hero, terminal, stats, projects, footer):
             build()
