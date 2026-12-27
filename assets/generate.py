@@ -2,7 +2,7 @@
 """Builds the SVGs used by README.md. Edit the content below, then run: python3 assets/generate.py
 
 `python3 assets/generate.py --github-stats DIR` fetches live GitHub and LeetCode numbers (needs GITHUB_TOKEN) and writes
-DIR/github-stats.svg, DIR/contrib-heatmap.svg and DIR/leetcode.svg.
+DIR/github-stats.svg, DIR/contrib-heatmap.svg, DIR/contrib-skyline.svg and DIR/leetcode.svg.
 """
 import base64
 import json
@@ -275,7 +275,7 @@ def projects():
         project_card(p)
 
 
-STATS_QUERY = """query($login: String!) { user(login: $login) { createdAt
+STATS_QUERY = """query($login: String!) { user(login: $login) { login createdAt
   repositories(ownerAffiliations: OWNER, privacy: PUBLIC, isFork: false, first: 100) { totalCount nodes { stargazerCount
     languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } } } }
   contributionsCollection { totalCommitContributions contributionCalendar { totalContributions
@@ -412,11 +412,23 @@ LEVELS = {'NONE': 0, 'FIRST_QUARTILE': 1, 'SECOND_QUARTILE': 2, 'THIRD_QUARTILE'
 HEAT = [SURFACE, '#0e4429', '#006d32', '#26a641', '#39d353', '#69f0a0']  # GitHub's dark greens; the last marks the best day
 
 
-def heatmap(user):
-    W, H, CELL, STEP = 860, 276, 11, 14  # fits the 54 weeks a year can span
+def calendar_days(user):
+    """Last year's contribution total and days up to today, as GitHub's own contribution graph shows them."""
     cal = user['contributionsCollection']['contributionCalendar']
     today = datetime.now(timezone.utc).date().isoformat()
-    days = [d for w in cal['weeks'] for d in w['contributionDays'] if d['date'] <= today]
+    return cal['totalContributions'], [d for w in cal['weeks'] for d in w['contributionDays'] if d['date'] <= today]
+
+
+def busiest_weekday(days):
+    by_weekday = [0] * 7
+    for d in days:
+        by_weekday[date.fromisoformat(d['date']).weekday()] += d['contributionCount']
+    return day_name[by_weekday.index(max(by_weekday))]
+
+
+def heatmap(user):
+    W, H, CELL, STEP = 860, 276, 11, 14  # fits the 54 weeks a year can span
+    total, days = calendar_days(user)
     first = date.fromisoformat(days[0]['date'])
     start = first - timedelta(days=(first.weekday() + 1) % 7)  # back up to Sunday
     cols = (date.fromisoformat(days[-1]['date']) - start).days // 7 + 1
@@ -442,13 +454,10 @@ def heatmap(user):
     legend = (f'<text x="{lx - 8}" y="{ly + 10}" font-size="11" fill="{COMMENT}" text-anchor="end">Less</text>'
               + ''.join(f'<rect x="{lx + i * STEP}" y="{ly}" width="{CELL}" height="{CELL}" rx="2.5" fill="{p}"/>' for i, p in enumerate(HEAT))
               + f'<text x="{lx + 6 * STEP + 4}" y="{ly + 10}" font-size="11" fill="{COMMENT}">More</text>')
-    by_weekday = [0] * 7
-    for d in days:
-        by_weekday[date.fromisoformat(d['date']).weekday()] += d['contributionCount']
     # Streaks are already on the stats card above, so this footer shows other numbers.
-    stats = [(f'{cal["totalContributions"]:,}', 'contributions', GREEN),
+    stats = [(f'{total:,}', 'contributions', GREEN),
              (f'{sum(1 for d in days if d["contributionCount"])}', 'active days', CYAN),
-             (day_name[by_weekday.index(max(by_weekday))], 'busiest weekday', PURPLE),
+             (busiest_weekday(days), 'busiest weekday', PURPLE),
              (f'{best["contributionCount"]}', f'best day · {date.fromisoformat(best["date"]):%b %d}', ORANGE)]
     foot, sx = [], x0
     for i, (v, label, color) in enumerate(stats):
@@ -470,8 +479,93 @@ def heatmap(user):
   <animate attributeName="x" values="{x0 - 160};{x0 + grid_w + 160}" begin="2.2s" dur="3.2s" repeatCount="indefinite"/></rect></g>
 {legend}
 {''.join(foot)}</g>'''
-    label = f'Contribution heatmap for the last year: {cal["totalContributions"]:,} contributions, best day {best["contributionCount"]} on {best["date"]}'
+    label = f'Contribution heatmap for the last year: {total:,} contributions, best day {best["contributionCount"]} on {best["date"]}'
     write('contrib-heatmap.svg', W, H, label, defs, css, window(W, H, 'contributions.sh', body))
+
+
+SKY_TOP = ['#1f2630', '#1a6b3c', '#1f9a4b', '#33c25a', '#5ae27a', '#9dffbe']
+SKY_LEFT = ['#171d25', '#0f4a29', '#137034', '#22903f', '#36ad54', '#6fe597']
+SKY_RIGHT = ['#12171e', '#0a3520', '#0d5226', '#196c30', '#26843f', '#4cc173']
+
+
+def skyline(user):
+    """Last year's contributions as an isometric city: one column per day, its height the square root of the day's count."""
+    W, H, HMAX, INSET = 860, 476, 105, 0.1
+    IX, IY, JX, JY = 11.2, 4.8, -11.2, 6.0  # screen steps for +1 week and +1 weekday
+    total, days = calendar_days(user)
+    first, last = date.fromisoformat(days[0]['date']), date.fromisoformat(days[-1]['date'])
+    start = first - timedelta(days=(first.weekday() + 1) % 7)  # back up to Sunday
+    cols = (last - start).days // 7 + 1
+    peak = max(1, max(d['contributionCount'] for d in days))
+    ox, oy = (W - (cols + 7) * IX) / 2 + 7 * IX - 10, 92
+
+    def at(i, j, h=0.0):
+        return ox + i * IX + j * JX, oy + i * IY + j * JY - h
+
+    def poly(pts, fill):
+        return f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="{fill}"/>'
+
+    # Painter's order: far columns first, so nearer ones are drawn over them.
+    cells = sorted((divmod((date.fromisoformat(d['date']) - start).days, 7) + (d,) for d in days), key=lambda t: (t[0] + t[1], t[1]))
+    out, beacon_at, a, b = [], None, INSET, 1 - INSET
+    for i, j, d in cells:
+        n = d['contributionCount']
+        h = 3 + math.sqrt(n / peak) * HMAX if n else 0
+        top = [at(i + a, j + a, h), at(i + b, j + a, h), at(i + b, j + b, h), at(i + a, j + b, h)]
+        style, tip = f'style="animation-delay:{0.4 + i * 0.035 + j * 0.03:.2f}s"', f'<title>{n} contributions on {d["date"]}</title>'
+        if not n:
+            out.append(f'<g class="fin" {style}>{poly(top, SKY_TOP[0])}{tip}</g>')
+            continue
+        lvl = 5 if n == peak else LEVELS[d['contributionLevel']]
+        left = [at(i + a, j + b, h), at(i + b, j + b, h), at(i + b, j + b), at(i + a, j + b)]
+        right = [at(i + b, j + a, h), at(i + b, j + b, h), at(i + b, j + b), at(i + b, j + a)]
+        out.append(f'<g class="b" {style}>{poly(left, SKY_LEFT[lvl])}{poly(right, SKY_RIGHT[lvl])}{poly(top, SKY_TOP[lvl])}{tip}</g>')
+        if n == peak and beacon_at is None:
+            beacon_at = (at(i + 0.5, j + 0.5, h), d)
+    months, seen, ang = [], set(), math.degrees(math.atan2(IY, IX))
+    for i, j, d in cells:
+        dt = date.fromisoformat(d['date'])
+        if j == 0 and dt.day <= 7 and (dt.year, dt.month) not in seen and i < cols - 2:
+            seen.add((dt.year, dt.month))
+            x, y = at(i + 0.2, 7.5)
+            months.append(f'<text x="{x:.1f}" y="{y + 8:.1f}" font-size="10" fill="{COMMENT}" transform="rotate({ang:.1f} {x:.1f} {y + 8:.1f})">{dt:%b}</text>')
+    beacon = ''
+    if beacon_at:
+        (bx, by), bd = beacon_at
+        beacon = f'''<g class="fin" style="animation-delay:3.2s">
+<rect x="{bx - 1.5:.1f}" y="{by - 46:.1f}" width="3" height="46" fill="url(#beam)"/>
+<circle cx="{bx:.1f}" cy="{by - 48:.1f}" r="4" fill="{ORANGE}"><animate attributeName="r" values="3;6;3" dur="1.6s" repeatCount="indefinite"/></circle>
+<circle cx="{bx:.1f}" cy="{by - 48:.1f}" r="4" fill="none" stroke="{ORANGE}"><animate attributeName="r" values="4;16" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite"/></circle>
+<text x="{bx + 12:.1f}" y="{by - 52:.1f}" font-size="11" fill="{ORANGE}">peak {bd["contributionCount"]} · {date.fromisoformat(bd["date"]):%b %d}</text></g>'''
+    _, current, longest = streaks([(d['date'], d['contributionCount']) for d in days])
+    plural = lambda n: f'{n} day{"" if n == 1 else "s"}'
+    rows = [('current streak', plural(current[0]), CYAN), ('longest streak', plural(longest[0]), PURPLE),
+            ('active days', f'{sum(1 for d in days if d["contributionCount"])} / {len(days)}', GREEN),
+            ('busiest weekday', busiest_weekday(days), ORANGE)]
+    stats = ''.join(f'<g class="fin" style="animation-delay:{2.6 + k * 0.15:.2f}s"><text x="36" y="{366 + k * 22}" font-size="12" fill="{COMMENT}">{label}'
+                    f'<tspan x="168" fill="{c}" font-weight="700">{v}</tspan></text></g>' for k, (label, v, c) in enumerate(rows))
+    gx, gy = at(cols / 2, 3.5)
+    defs = (f'<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="{GREEN}" stop-opacity="0.16"/>'
+            f'<stop offset="1" stop-color="{GREEN}" stop-opacity="0"/></radialGradient>'
+            f'<linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{ORANGE}" stop-opacity="0.9"/>'
+            f'<stop offset="1" stop-color="{ORANGE}" stop-opacity="0"/></linearGradient>' + grad('txt', [(0, GREEN), (1, CYAN)]))
+    css = TERM_CSS + '''
+.b { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .9s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes grow { from { transform: scaleY(0); } }
+'''
+    body = f'''<g transform="translate(0 6)">
+<ellipse cx="{gx:.0f}" cy="{gy:.0f}" rx="380" ry="170" fill="url(#glow)"/>
+<text x="36" y="62" font-size="13" fill="{FG}"><tspan fill="{GREEN}">$</tspan> ./skyline --user {escape(user['login'])} --3d</text>
+{''.join(out)}
+{''.join(months)}
+{beacon}
+<g class="fin" style="animation-delay:2.4s" text-anchor="end">
+<text x="{W - 36}" y="98" font-size="44" font-weight="800" fill="url(#txt)">{total:,}</text>
+<text x="{W - 36}" y="120" font-size="13" fill="{FG}">contributions in the last year</text>
+<text x="{W - 36}" y="139" font-size="11" fill="{COMMENT}">{first:%b %Y} → {last:%b %Y}</text></g>
+{stats}</g>'''
+    label = f'3D skyline of the last year of contributions: {total:,} contributions, current streak {plural(current[0])}, longest {plural(longest[0])}'
+    write('contrib-skyline.svg', W, H, label, defs, css, window(W, H, 'skyline.sh', body))
 
 
 LEETCODE_USER = 'mithilbatra'
@@ -646,6 +740,7 @@ if __name__ == '__main__':
         user = fetch_stats(os.environ.get('GITHUB_REPOSITORY_OWNER', 'Mithilbatra'), os.environ['GITHUB_TOKEN'])
         github_stats(user)
         heatmap(user)
+        skyline(user)
         try:
             leetcode(fetch_leetcode(LEETCODE_USER))
         except (OSError, ValueError, KeyError, TypeError) as e:  # LeetCode sometimes blocks CI runners
