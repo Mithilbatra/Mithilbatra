@@ -20,7 +20,7 @@ jobs:
       - name: Keep yesterday's LeetCode card
         run: mkdir -p dist && curl -fsSL -o dist/leetcode.svg "https://raw.githubusercontent.com/${{ github.repository }}/profile-assets/leetcode.svg" || rm -f dist/leetcode.svg
 
-      - name: Build GitHub stats, heatmap and LeetCode cards
+      - name: Build GitHub stats, skyline and LeetCode cards
         run: python3 assets/generate.py --github-stats dist
         env:
           GITHUB_TOKEN: ${{ github.token }}

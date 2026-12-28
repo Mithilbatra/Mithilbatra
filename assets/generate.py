@@ -2,7 +2,7 @@
 """Builds the SVGs used by README.md. Edit the content below, then run: python3 assets/generate.py
 
 `python3 assets/generate.py --github-stats DIR` fetches live GitHub and LeetCode numbers (needs GITHUB_TOKEN) and writes
-DIR/github-stats.svg, DIR/contrib-heatmap.svg, DIR/contrib-skyline.svg and DIR/leetcode.svg.
+DIR/github-stats.svg, DIR/contrib-skyline.svg and DIR/leetcode.svg.
 """
 import base64
 import json
@@ -223,7 +223,7 @@ g, rect {{ animation-duration: {T:.2f}s; animation-iteration-count: infinite; an
 
 
 def window(w, h, title, body):
-    """macOS-style terminal window shared by the terminal, heatmap and LeetCode cards. Needs a .ttl rule in the card's CSS."""
+    """macOS-style terminal window shared by the terminal, skyline and LeetCode cards. Needs a .ttl rule in the card's CSS."""
     return f'''<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="12" fill="{BG}"/>
 <rect x="1" y="1" width="{w - 2}" height="38" rx="12" fill="{BG2}"/><rect x="1" y="26" width="{w - 2}" height="13" fill="{BG2}"/>
 <circle cx="24" cy="20" r="6.5" fill="{RED}"/><circle cx="46" cy="20" r="6.5" fill="{YELLOW}"/><circle cx="68" cy="20" r="6.5" fill="{GREEN}"/>
@@ -478,7 +478,7 @@ def github_stats(user):
     write('github-stats.svg', W, H, label, '', css, ''.join(body) + '</g>')
 
 
-# The heatmap and LeetCode cards are adapted from github.com/Abhishek6122008's profile, in this profile's window and colours.
+# The skyline and LeetCode cards are adapted from github.com/Abhishek6122008's profile, in this profile's window and colours.
 # Animations run "both" ways from a hidden start, so with reduced motion everything still shows.
 TERM_CSS = f'''
 text {{ font-family: {MONO}; }}
@@ -487,7 +487,6 @@ text {{ font-family: {MONO}; }}
 @keyframes fin {{ from {{ opacity: 0; }} }}
 '''
 LEVELS = {'NONE': 0, 'FIRST_QUARTILE': 1, 'SECOND_QUARTILE': 2, 'THIRD_QUARTILE': 3, 'FOURTH_QUARTILE': 4}
-HEAT = [SURFACE, '#0e4429', '#006d32', '#26a641', '#39d353', '#69f0a0']  # GitHub's dark greens; the last marks the best day
 
 
 def calendar_days(user):
@@ -502,63 +501,6 @@ def busiest_weekday(days):
     for d in days:
         by_weekday[date.fromisoformat(d['date']).weekday()] += d['contributionCount']
     return day_name[by_weekday.index(max(by_weekday))]
-
-
-def heatmap(user):
-    W, H, CELL, STEP = 860, 276, 11, 14  # fits the 54 weeks a year can span
-    total, days = calendar_days(user)
-    first = date.fromisoformat(days[0]['date'])
-    start = first - timedelta(days=(first.weekday() + 1) % 7)  # back up to Sunday
-    cols = (date.fromisoformat(days[-1]['date']) - start).days // 7 + 1
-    grid_w = cols * STEP - (STEP - CELL)
-    x0, y0 = (W - grid_w) / 2 + 12, 92
-    best = max(days, key=lambda d: d['contributionCount'])
-    cells, clip, months, last_month = [], [], [], None
-    for d in days:
-        dt = date.fromisoformat(d['date'])
-        c, r = divmod((dt - start).days, 7)
-        x, y = x0 + c * STEP, y0 + r * STEP
-        n = d['contributionCount']
-        lvl = 5 if n and n == best['contributionCount'] else LEVELS[d['contributionLevel']]
-        cells.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{CELL}" height="{CELL}" rx="2.5" fill="{HEAT[lvl]}" class="c" '
-                     f'style="animation-delay:{(c + r * 1.5) * 0.018:.3f}s"><title>{n} on {d["date"]}</title></rect>')
-        clip.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{CELL}" height="{CELL}" rx="2.5"/>')
-        if r == 0 and dt.month != last_month and dt.day <= 7 and c < cols - 2:
-            months.append(f'<text x="{x:.1f}" y="{y0 - 9}" font-size="11" fill="{COMMENT}">{dt:%b}</text>')
-            last_month = dt.month
-    weekdays = ''.join(f'<text x="{x0 - 10}" y="{y0 + r * STEP + 10}" font-size="10" fill="{COMMENT}" text-anchor="end">{n}</text>'
-                       for r, n in ((1, 'Mon'), (3, 'Wed'), (5, 'Fri')))
-    lx, ly = x0 + grid_w - 6 * STEP - 40, y0 + 7 * STEP + 14
-    legend = (f'<text x="{lx - 8}" y="{ly + 10}" font-size="11" fill="{COMMENT}" text-anchor="end">Less</text>'
-              + ''.join(f'<rect x="{lx + i * STEP}" y="{ly}" width="{CELL}" height="{CELL}" rx="2.5" fill="{p}"/>' for i, p in enumerate(HEAT))
-              + f'<text x="{lx + 6 * STEP + 4}" y="{ly + 10}" font-size="11" fill="{COMMENT}">More</text>')
-    # Streaks are already on the stats card above, so this footer shows other numbers.
-    stats = [(f'{total:,}', 'contributions', GREEN),
-             (f'{sum(1 for d in days if d["contributionCount"])}', 'active days', CYAN),
-             (busiest_weekday(days), 'busiest weekday', PURPLE),
-             (f'{best["contributionCount"]}', f'best day · {date.fromisoformat(best["date"]):%b %d}', ORANGE)]
-    foot, sx = [], x0
-    for i, (v, label, color) in enumerate(stats):
-        foot.append(f'<g class="fin" style="animation-delay:{1.6 + i * 0.15:.2f}s"><text x="{sx:.1f}" y="{H - 26}" font-size="15" font-weight="700" fill="{color}">{v}'
-                    f'<tspan font-size="11" font-weight="400" fill="{COMMENT}" dx="6">{label}</tspan></text></g>')
-        sx += (len(v) + len(label)) * 7.2 + 44
-    defs = (f'<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
-            f'<stop offset="0.5" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-            f'<clipPath id="gridClip">{"".join(clip)}</clipPath>')
-    css = TERM_CSS + '''
-.c { transform-box: fill-box; transform-origin: center; animation: pop .45s cubic-bezier(.2,1.6,.4,1) both; }
-@keyframes pop { from { opacity: 0; transform: scale(.2); } }
-'''
-    body = f'''<g transform="translate(0 6)">
-<text x="{x0}" y="{y0 - 34}" font-size="13" fill="{FG}"><tspan fill="{GREEN}">$</tspan> git log --since="1 year ago" | heatmap</text>
-{''.join(months)}{weekdays}
-{''.join(cells)}
-<g clip-path="url(#gridClip)"><rect x="{x0 - 160}" y="{y0}" width="160" height="{7 * STEP}" fill="url(#sweep)">
-  <animate attributeName="x" values="{x0 - 160};{x0 + grid_w + 160}" begin="2.2s" dur="3.2s" repeatCount="indefinite"/></rect></g>
-{legend}
-{''.join(foot)}</g>'''
-    label = f'Contribution heatmap for the last year: {total:,} contributions, best day {best["contributionCount"]} on {best["date"]}'
-    write('contrib-heatmap.svg', W, H, label, defs, css, window(W, H, 'contributions.sh', body))
 
 
 SKY_TOP = ['#1f2630', '#1a6b3c', '#1f9a4b', '#33c25a', '#5ae27a', '#9dffbe']
@@ -817,7 +759,6 @@ if __name__ == '__main__':
         OUT.mkdir(parents=True, exist_ok=True)
         user = fetch_stats(os.environ.get('GITHUB_REPOSITORY_OWNER', 'Mithilbatra'), os.environ['GITHUB_TOKEN'])
         github_stats(user)
-        heatmap(user)
         skyline(user)
         try:
             leetcode(fetch_leetcode(LEETCODE_USER))
