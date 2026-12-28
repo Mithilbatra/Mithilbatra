@@ -45,42 +45,102 @@ def grad(id_, stops, x2=1, y2=0):
     return f'<linearGradient id="{id_}" x1="0" y1="0" x2="{x2}" y2="{y2}">{s}</linearGradient>'
 
 
-GLOW = '<filter id="glow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
 BLUR = '<filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>'
-CARD = (grad('cardBg', [(0, BG2), (1, BG)], 1, 1)
-        + '<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#30363d"/></pattern>')
-
-
-def card(w, h, glow_at, body, tint=BLUE):
-    """Dark rounded panel with a dot grid and one soft, slowly drifting accent glow."""
-    gx, gy = glow_at
-    return (f'<defs><clipPath id="frame"><rect width="{w}" height="{h}" rx="16"/></clipPath></defs><g clip-path="url(#frame)">'
-            f'<rect width="{w}" height="{h}" fill="url(#cardBg)"/><rect width="{w}" height="{h}" fill="url(#dots)" opacity=".55"/>'
-            f'<circle class="drift" cx="{gx}" cy="{gy}" r="260" fill="{tint}" opacity=".16" filter="url(#blur)"/>'
-            f'<circle class="drift" cx="{gx + 160}" cy="{gy + 200}" r="200" fill="{PURPLE}" opacity=".09" filter="url(#blur)" style="animation-delay:-6s"/>'
-            f'{body}</g><rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="16" fill="none" stroke="{BORDER}" stroke-width="2"/>')
 
 
 CARD_CSS = """
-.drift { animation: drift 14s ease-in-out infinite alternate; }
-@keyframes drift { from { transform: translate(-40px, 10px); } to { transform: translate(40px, -10px); } }
 .rise { animation: rise 1s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 """
 
 
+CUBE_COLORS = {(0, 1, 0): FG, (0, -1, 0): YELLOW, (1, 0, 0): RED, (-1, 0, 0): ORANGE, (0, 0, 1): GREEN, (0, 0, -1): BLUE}
+
+
+def turn(v, axis, q):
+    """Rotates an integer vector by q quarter turns (right-handed) about axis 0, 1 or 2 (x, y, z)."""
+    v, (a, b) = list(v), [(1, 2), (2, 0), (0, 1)][axis]
+    for _ in range(q % 4):
+        v[a], v[b] = -v[b], v[a]
+    return tuple(v)
+
+
+def cube_states(moves):
+    """Every sticker's colour, keyed by (cubie, face normal), before and after each R, U or F turn.
+
+    >>> s = cube_states("R U R' U' " * 6)
+    >>> len(s[0]), s[0] == s[-1] != s[1], s[1][((1, 1, 0), (0, 1, 0))] == GREEN  # R lifts the front column to the top
+    (54, True, True)
+    """
+    span = (-1, 0, 1)
+    state = {((x, y, z), n): CUBE_COLORS[n] for x in span for y in span for z in span for n in CUBE_COLORS
+             if any(c and c == p for c, p in zip(n, (x, y, z)))}
+    states = [state]
+    for m in moves.split():
+        axis, q = 'RUF'.index(m[0]), {'': -1, "'": 1, '2': 2}[m[1:]]
+        state = {((turn(p, axis, q), turn(n, axis, q)) if p[axis] == 1 else (p, n)): c for (p, n), c in state.items()}
+        states.append(state)
+    return states
+
+
+def cube_svg(cx, cy, a, moves=''):
+    """Isometric Rubik's cube that plays the moves, then undoes them, on a loop. Returns (markup, css)."""
+    P = lambda x, y, z: f'{cx + (x - z) * a * .866:.1f},{cy + (x + z) * a * .5 - y * a:.1f}'
+    quad = lambda c, u, v, h: ' '.join(P(*(c[i] + su * h * u[i] + sv * h * v[i] for i in range(3))) for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+    k = len(moves.split())
+    undo = ' '.join(m[0] + {'': "'", "'": '', '2': '2'}[m[1:]] for m in reversed(moves.split()))
+    states = cube_states(f'{moves} {undo}')[:max(1, 2 * k)]  # the last state is solved again, which the loop restart shows
+    holds = [2.2] + [.42] * (k - 1) + [1.4] + [.42] * (k - 1) if k else [1]
+    T = sum(holds)
+    out, css = [], []
+    for n, shade in (((1, 0, 0), .3), ((0, 1, 0), 0), ((0, 0, 1), .15)):
+        axis = n.index(1)
+        u, v = [tuple(int(j == i) for j in range(3)) for i in range(3) if i != axis]
+        face = quad([1.5 * c for c in n], u, v, 1.5)
+        out.append(f'<polygon points="{face}" fill="#0b0e14" stroke="#0b0e14" stroke-width="8" stroke-linejoin="round"/>')
+        for p, m in states[0]:
+            if m != n:
+                continue
+            seq, cls = [s[(p, n)] for s in states], ''
+            if len(set(seq)) > 1:
+                keys, t, prev = [], 0, None
+                for col, d in zip(seq, holds):
+                    if col != prev:
+                        keys.append(f'{100 * t / T:.2f}% {{ fill: {col}; }}')
+                    prev, t = col, t + d
+                cls = f' class="c{len(css)}"'
+                css.append(f'@keyframes c{len(css)} {{ {" ".join(keys)} }} .c{len(css)} {{ animation: c{len(css)} {T:.2f}s steps(1, end) infinite; }}')
+            out.append(f'<polygon{cls} points="{quad([p[j] + .5 * n[j] for j in range(3)], u, v, .42)}" fill="{seq[0]}"/>')
+        if shade:
+            out.append(f'<polygon points="{face}" fill="#000" opacity="{shade}"/>')
+    return ''.join(out), '\n'.join(css)
+
+
 def hero():
-    W, H = 1200, 320
-    body = f'''
-<text x="1120" y="258" text-anchor="end" font-size="220" font-weight="800" letter-spacing="6" fill="url(#accentX)" fill-opacity=".32">MB</text>
-<rect x="72" y="96" width="4" height="132" rx="2" fill="url(#accent)"/>
+    W, H, CW = 1200, 320, 11.4
+    cube, cube_css = cube_svg(975, 172, 34, "R U' F R2 U F' R'")
+    stars = ''.join(f'<circle class="tw" cx="{x}" cy="{y}" r="{r}" fill="{FG}" style="animation-delay:{d}s"/>' for x, y, r, d in
+                    ((700, 84, 1.5, 0), (760, 262, 1, .8), (1128, 76, 1.5, 1.6), (1164, 236, 1, .4), (842, 64, 1, 2.1),
+                     (1104, 292, 1.5, 1.2), (690, 188, 1, 2.6), (1176, 150, 1, .9), (808, 300, 1, 1.9)))
+    cmd, n = mono_line([('$ ', PURPLE), ('./twistlab --scramble', FG)], 64, 270, CW)
+    body = f'''<clipPath id="win"><rect x="1" y="39" width="{W - 2}" height="{H - 40}" rx="12"/></clipPath>
+<g clip-path="url(#win)"><circle cx="975" cy="180" r="150" fill="{BLUE}" opacity=".16" filter="url(#blur)"/>{stars}</g>
+<ellipse cx="975" cy="294" rx="96" ry="9" fill="#000" opacity=".4"/>{cube}
 <g class="rise">
-  <text x="100" y="162" font-size="76" font-weight="700" fill="{FG}" letter-spacing="-1">Mithil Batra</text>
-  <text x="102" y="204" font-size="24" fill="{COMMENT}">Software Engineer · CSE @ NIT Delhi</text>
+  <text x="64" y="104" class="mono" font-size="17" fill="{COMMENT}">// software engineer · CSE @ NIT Delhi</text>
+  <text x="60" y="174" class="mono" font-size="66" font-weight="700" fill="{FG}">Mithil Batra</text>
 </g>
-<text x="102" y="244" class="mono rise" font-size="17" letter-spacing="3" style="animation-delay:.25s"><tspan fill="{BLUE}">BACKEND</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{PURPLE}">FULL-STACK</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{GREEN}">MACHINE LEARNING</tspan></text>'''
-    defs = CARD + BLUR + grad('accent', [(0, BLUE), (1, PURPLE)], 0, 1) + grad('accentX', [(0, BLUE), (1, PURPLE)])
-    write('hero.svg', W, H, 'Mithil Batra — Software Engineer · CSE @ NIT Delhi', defs, CARD_CSS, card(W, H, (980, 160), body))
+<text x="64" y="218" class="mono rise" font-size="17" letter-spacing="3" style="animation-delay:.25s"><tspan fill="{BLUE}">BACKEND</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{PURPLE}">FULL-STACK</tspan><tspan fill="{MUTED}"> / </tspan><tspan fill="{GREEN}">MACHINE LEARNING</tspan></text>
+<g font-size="19" class="rise" style="animation-delay:.5s">{cmd}<rect class="blink" x="{64 + n * CW + 4:.1f}" y="254" width="{CW:.1f}" height="21" fill="{FG}"/></g>'''
+    css = CARD_CSS + cube_css + f'''
+.ttl {{ font-family: {MONO}; font-size: 16px; fill: {COMMENT}; }}
+.tw {{ animation: tw 3s ease-in-out infinite; }}
+@keyframes tw {{ 50% {{ opacity: .15; }} }}
+.blink {{ animation: blink 1s steps(1) infinite; }}
+@keyframes blink {{ 50% {{ opacity: 0; }} }}
+'''
+    write('hero.svg', W, H, "Mithil Batra: software engineer, CSE at NIT Delhi. Backend, full-stack and machine learning. A Rubik's cube scrambles and solves itself.",
+          BLUR, css, window(W, H, 'mithil@github: ~', body))
 
 
 def mono_line(segs, x0, y, cw):
@@ -207,72 +267,90 @@ text {{ font-size: 44px; font-weight: 700; fill: {FG}; font-variant-numeric: tab
 
 
 def footer():
-    W, H = 1200, 170
-    body = f'''
-<text x="600" y="68" text-anchor="middle" font-size="34" font-weight="600" fill="{FG}">Thanks for visiting</text>
-<text x="600" y="106" text-anchor="middle" font-size="22" fill="{COMMENT}">Open to conversations about backend systems, machine learning and building products end to end.</text>
-<text x="600" y="142" text-anchor="middle" class="mono" font-size="18" fill="{BLUE}">mithil.batra05@gmail.com · linkedin.com/in/mithilbatra</text>'''
-    write('footer.svg', W, H, 'Thanks for visiting. Open to conversations about backend systems, machine learning and building products end to end. mithil.batra05@gmail.com', CARD + BLUR, CARD_CSS, card(W, H, (200, 20), body))
+    W, H, CW, LH = 1200, 296, 10.8, 32
+    prompt = [('mithil', GREEN, True), ('@', FG), ('github', CYAN, True), (':~$ ', PURPLE)]
+    lines = [[('# open to conversations about backend systems, ML and building products end to end', COMMENT)],
+             prompt + [('./connect', FG)],
+             [('  portfolio  ', COMMENT), ('mithil.me', BLUE)],
+             [('  linkedin   ', COMMENT), ('linkedin.com/in/mithilbatra211205', BLUE)],
+             [('  email      ', COMMENT), ('mithil.batra05@gmail.com', BLUE)],
+             prompt + [('exit', FG)]]
+    rows = []
+    for i, segs in enumerate(lines):
+        markup, n = mono_line(segs, 48, 92 + i * LH, CW)
+        rows.append(f'<g class="fin" style="animation-delay:{.2 + i * .3:.1f}s">{markup}</g>')
+    rows.append(f'<rect class="blink" x="{48 + n * CW + 4:.1f}" y="{92 + 5 * LH - 16}" width="{CW:.1f}" height="20" fill="{FG}"/>')
+    cube, _ = cube_svg(1064, 172, 22)
+    body = f'<clipPath id="win"><rect x="1" y="39" width="{W - 2}" height="{H - 40}" rx="12"/></clipPath><circle clip-path="url(#win)" cx="1064" cy="176" r="120" fill="{GREEN}" opacity=".12" filter="url(#blur)"/><ellipse cx="1064" cy="248" rx="62" ry="6" fill="#000" opacity=".4"/>{cube}<g font-size="18">{"".join(rows)}</g>'
+    css = TERM_CSS + '.ttl { font-size: 16px; } .blink { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } }'
+    write('footer.svg', W, H, 'Thanks for visiting. Open to conversations about backend systems, ML and building products end to end. Portfolio mithil.me, LinkedIn mithilbatra211205, email mithil.batra05@gmail.com',
+          BLUR, css, window(W, H, 'mithil@github: ~', body))
 
 
-# Each card needs a 1300×812 screenshot in assets/shots. url is what the browser frame shows: the live site, or localhost for self-hosted apps.
+# Icons in assets/icons come from skillicons.dev (github.com/tandpfun/skill-icons, MIT licence).
+STACK = [('languages', 'Languages', GREEN, [('java', 'Java'), ('py', 'Python'), ('cpp', 'C++'), ('c', 'C'), ('ts', 'TypeScript'), ('js', 'JavaScript')]),
+         ('backend', 'Backend & web', BLUE, [('spring', 'Spring Boot'), ('fastapi', 'FastAPI'), ('nodejs', 'Node.js'), ('nextjs', 'Next.js'), ('react', 'React'), ('threejs', 'three.js')]),
+         ('data', 'Data & ML', PURPLE, [('postgres', 'PostgreSQL'), ('mysql', 'MySQL'), ('mongodb', 'MongoDB'), ('redis', 'Redis'), ('sklearn', 'scikit-learn'), ('opencv', 'OpenCV')]),
+         ('cloud', 'Cloud & DevOps', YELLOW, [('gcp', 'GCP'), ('aws', 'AWS'), ('azure', 'Azure'), ('docker', 'Docker'), ('git', 'Git'), ('githubactions', 'Actions')])]
+
+
+def stack():
+    W, H = 600, 226
+    for i, (file, title, color, tools) in enumerate(STACK, 1):
+        slot = (W - 24) / len(tools)
+        body = [f'<text x="28" y="80" font-size="17" font-weight="700" letter-spacing="1.5"><tspan fill="{COMMENT}">&gt; </tspan><tspan fill="{color}">{escape(title.upper())}</tspan></text>',
+                f'<rect x="1" y="100" width="{W - 2}" height="1" fill="{BORDER}"/>']
+        for j, (icon, name) in enumerate(tools):
+            x = 12 + slot * (j + .5)
+            data = base64.b64encode((OUT / 'icons' / f'{icon}.svg').read_bytes()).decode()
+            body.append(f'<image x="{x - 26:.1f}" y="120" width="52" height="52" href="data:image/svg+xml;base64,{data}"/>'
+                        f'<text x="{x:.1f}" y="198" text-anchor="middle" class="lbl">{escape(name)}</text>')
+        css = TERM_CSS + f'.lbl {{ font-family: {SANS}; font-size: 15px; fill: {FG}; }}'
+        write(f'stack-{file}.svg', W, H, f'{title}: ' + ', '.join(n for _, n in tools), '', css, window(W, H, f'~/stack/0{i}', ''.join(body)))
+
+
+# Each card needs a 1300×812 screenshot in assets/shots.
 PROJECTS = [
-    dict(file='hivemind', accent=YELLOW, kicker='01 · AI AGENTS', name='Hivemind', url='localhost:47213', shot='hivemind.jpg',
+    dict(file='hivemind', accent=YELLOW, kicker='AI AGENTS', name='Hivemind', shot='hivemind.jpg',
          desc=['Self-hosted orchestrator for coding agents:', 'plain-language tasks in, reviewed commits out.'],
-         points=['Plans each task as a DAG of subtasks', 'Runs agents in isolated git worktrees', 'Tests, retries and a human approval gate'],
          stack=['Python', 'FastAPI', 'PostgreSQL', 'Redis', 'Next.js']),
-    dict(file='algoforge', accent=PURPLE, kicker='02 · BACKEND · CODE JUDGE', name='AlgoForge', url='localhost:3000', shot='algoforge.jpg',
+    dict(file='algoforge', accent=PURPLE, kicker='BACKEND · CODE JUDGE', name='AlgoForge', shot='algoforge.jpg',
          desc=['Competitive programming platform with a real', 'sandboxed judge, timed OAs and an AI coach.'],
-         points=['Code judged in disposable Docker sandboxes', 'Timed OA arena with deterministic scoring', 'AI hint coach that never writes the code'],
          stack=['Java', 'Spring Boot', 'Next.js', 'PostgreSQL', 'Docker']),
-    dict(file='pitwall', accent=RED, kicker='03 · MACHINE LEARNING', name='Pit Wall', url='mithil-f1-pitwall.duckdns.org', shot='pitwall.jpg',
+    dict(file='pitwall', accent=RED, kicker='MACHINE LEARNING', name='Pit Wall', shot='pitwall.jpg',
          desc=['F1 podium prediction and analytics dashboard', 'built on live FastF1 timing and telemetry data.'],
-         points=['Walk-forward backtests across 3 seasons', 'Random Forest vs gradient boosting', 'Live FastF1 ingestion, daily retraining'],
          stack=['Python', 'Flask', 'scikit-learn', 'FastF1', 'Docker']),
-    dict(file='twistlab', accent=CYAN, kicker='04 · 3D · WEB', name='TwistLab', url='mithilbatra.github.io/TwistLab', shot='twistlab.jpg',
+    dict(file='twistlab', accent=CYAN, kicker='3D · WEB', name='TwistLab', shot='twistlab.jpg',
          desc=['Seventeen twisty puzzles in 3D in the browser,', "from the 2×2 cube to the Rubik's Clock."],
-         points=['Pieces generated from their real plane cuts', 'Algorithm player, lessons and a timer', 'Engine tested against known puzzle maths'],
          stack=['TypeScript', 'React', 'three.js', 'Zustand', 'Vitest']),
 ]
 
 
-def browser(x, y, w, url, shot):
-    """Browser window framing a real screenshot of the live site (16:10)."""
-    ih = w * 10 / 16
-    data = base64.b64encode((OUT / 'shots' / shot).read_bytes()).decode()
-    return (f'<clipPath id="shot"><path d="M{x} {y + 34}h{w}v{ih - 12}a12 12 0 0 1-12 12H{x + 12}a12 12 0 0 1-12-12z"/></clipPath>'
-            f'<rect x="{x}" y="{y}" width="{w}" height="{ih + 34}" rx="12" fill="{BG2}" stroke="{BORDER}" stroke-width="1.5"/>'
-            + ''.join(f'<circle cx="{x + 20 + i * 18}" cy="{y + 17}" r="5.5" fill="{c}"/>' for i, c in enumerate((RED, YELLOW, GREEN)))
-            + f'<rect x="{x + w / 2 - 150}" y="{y + 7}" width="300" height="20" rx="10" fill="{SURFACE}"/>'
-            f'<text x="{x + w / 2}" y="{y + 21}" text-anchor="middle" class="mono" font-size="13" fill="{COMMENT}">{escape(url)}</text>'
-            f'<image x="{x}" y="{y + 34}" width="{w}" height="{ih}" preserveAspectRatio="xMidYMin slice" clip-path="url(#shot)" href="data:image/jpeg;base64,{data}"/>')
-
-
-def project_card(p):
-    W, H = 1200, 480
-    a = p['accent']
-    body = [f'<text x="56" y="92" class="mono" font-size="15" letter-spacing="3" fill="{a}">{escape(p["kicker"])}</text>',
-            f'<text x="56" y="146" font-size="44" font-weight="700" fill="{FG}">{escape(p["name"])}</text>']
-    body += [f'<text x="56" y="{190 + i * 30}" font-size="21" fill="{COMMENT}">{escape(line)}</text>' for i, line in enumerate(p['desc'])]
-    for i, point in enumerate(p['points']):
-        y = 284 + i * 36
-        body.append(f'<circle cx="62" cy="{y - 7}" r="4.5" fill="{a}"/><text x="80" y="{y}" font-size="19" fill="{FG}">{escape(point)}</text>')
-    x, y = 56, 392
+def project_card(i, p):
+    W, H, a = 600, 430, p['accent']
+    data = base64.b64encode((OUT / 'shots' / p['shot']).read_bytes()).decode()
+    body = [f'<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BG}" stop-opacity="0"/><stop offset="1" stop-color="{BG}"/></linearGradient>',
+            f'<clipPath id="strip"><rect x="2" y="39" width="{W - 4}" height="180"/></clipPath>',
+            f'<image x="2" y="39" width="{W - 4}" height="180" preserveAspectRatio="xMidYMid slice" clip-path="url(#strip)" href="data:image/jpeg;base64,{data}"/>',
+            f'<rect x="2" y="160" width="{W - 4}" height="60" fill="url(#fade)"/>',
+            f'<text x="28" y="252" font-size="14" font-weight="700" letter-spacing="1.5" fill="{a}">&gt; {escape(p["kicker"])}</text>',
+            f'<text x="28" y="292" class="sans" font-size="30" font-weight="700" fill="{FG}">{escape(p["name"])}</text>',
+            f'<path d="M{W - 50} 290l14-14m-11 0h11v11" stroke="{a}" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>']
+    body += [f'<text x="28" y="{326 + j * 24}" class="sans" font-size="17" fill="{COMMENT}">{escape(line)}</text>' for j, line in enumerate(p['desc'])]
+    x = 28
     for name in p['stack']:
-        w = len(name) * 9.4 + 32
-        if x + w > 560:
-            x, y = 56, y + 42
-        body.append(f'<rect x="{x}" y="{y}" width="{w:.0f}" height="34" rx="17" fill="{a}" fill-opacity=".1" stroke="{a}" stroke-opacity=".45"/>'
-                    f'<text x="{x + w / 2:.0f}" y="{y + 23}" text-anchor="middle" font-size="16" fill="{FG}">{escape(name)}</text>')
+        w = len(name) * 7.8 + 20
+        body.append(f'<rect x="{x:.1f}" y="376" width="{w:.1f}" height="28" rx="6" fill="{a}" fill-opacity=".1" stroke="{a}" stroke-opacity=".45"/>'
+                    f'<text x="{x + w / 2:.1f}" y="395" text-anchor="middle" font-size="13" fill="{FG}">{escape(name)}</text>')
         x += w + 8
-    body.append(browser(588, 44, 572, p['url'], p['shot']))
-    label = f'{p["name"]}: {" ".join(p["desc"])} ' + '; '.join(p['points']) + '. Built with ' + ', '.join(p['stack']) + '.'
-    write(f'project-{p["file"]}.svg', W, H, label, CARD + BLUR, '', card(W, H, (990, 240), ''.join(body), tint=a))
+    css = TERM_CSS + f'.sans {{ font-family: {SANS}; }}'
+    label = f'{p["name"]}: {" ".join(p["desc"])} Built with ' + ', '.join(p['stack']) + '.'
+    write(f'project-{p["file"]}.svg', W, H, label, '', css, window(W, H, f'~/projects/0{i}', ''.join(body)))
 
 
 def projects():
-    for p in PROJECTS:
-        project_card(p)
+    for i, p in enumerate(PROJECTS, 1):
+        project_card(i, p)
 
 
 STATS_QUERY = """query($login: String!) { user(login: $login) { login createdAt
@@ -746,6 +824,6 @@ if __name__ == '__main__':
         except (OSError, ValueError, KeyError, TypeError) as e:  # LeetCode sometimes blocks CI runners
             print(f'LeetCode fetch failed ({e}); keeping the previous leetcode.svg')
     else:
-        for build in (hero, terminal, stats, projects, footer):
+        for build in (hero, terminal, stats, projects, stack, footer):
             build()
     print('wrote', ', '.join(sorted(p.name for p in OUT.glob('*.svg'))))
